@@ -43,24 +43,26 @@ function formatDateLabel(date: Date): string {
 }
 
 export function buildDailyReportMessage(dateLabel: string, classes: AbsenteeClass[]): string {
-  const lines = [`*Laporan Absensi Harian*`, dateLabel, ""];
-  for (const kelas of classes) {
-    lines.push(kelas.className);
-    if (kelas.absentees.length === 0) {
-      lines.push("Hadir Semua");
-    } else {
-      for (const s of kelas.absentees) {
-        lines.push(`- ${s.name} (${REASON_CODE[s.status] ?? "?"})`);
-      }
-    }
-  }
-  lines.push(
+  const blocks = classes.map((kelas) => {
+    const body =
+      kelas.absentees.length === 0
+        ? ["Hadir Semua"]
+        : kelas.absentees.map(
+            (s, i) => `${i + 1}. ${s.name} (${REASON_CODE[s.status] ?? "?"})`
+          );
+    return [`*${kelas.className}*`, "", ...body].join("\n");
+  });
+
+  return [
+    "*Laporan Absensi Harian*",
+    dateLabel,
+    "",
+    blocks.join("\n\n\n"),
     "",
     "Ket: i=izin, s=sakit, d=dispensasi, a=alpha, b=belum ada keterangan",
     "",
-    AUTO_MESSAGE_NOTE
-  );
-  return lines.join("\n");
+    AUTO_MESSAGE_NOTE,
+  ].join("\n");
 }
 
 async function writeAudit(entityId: string, description: string) {
