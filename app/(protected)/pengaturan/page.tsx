@@ -133,7 +133,7 @@ export default async function PengaturanPage() {
                 Tanggal di luar Sabtu/Minggu yang ditandai libur di sini
                 tidak akan dihitung sebagai hari sekolah — guru tidak bisa
                 melakukan absensi, dan tanggal tersebut tidak masuk hitungan
-                laporan maupun auto-ALPHA.
+                laporan maupun laporan harian WhatsApp.
               </p>
             </div>
             <HolidayForm />

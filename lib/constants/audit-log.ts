@@ -31,4 +31,5 @@ export const ENTITY_LABEL: Record<string, string> = {
   Attendance: "Absensi",
   User: "Pengguna",
   AbsenceBlast: "Blast Belum Absen",
+  DailyAbsenceReport: "Laporan Absensi Harian",
 };

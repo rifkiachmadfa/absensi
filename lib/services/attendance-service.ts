@@ -161,6 +161,11 @@ export type UnrecordedClass = {
   studentNames: string[]; // sudah terurut A-Z
 };
 
+export type AbsenteeClass = {
+  className: string;
+  absentees: { name: string; status: AttendanceStatus | "BELUM_ABSEN" }[];
+};
+
 export type ClassBreakdown = {
   classId: string;
   className: string;
@@ -226,7 +231,7 @@ export function getTodayDateOnly(): Date {
 // Sekolah hanya masuk Senin-Jumat (lihat SCHOOL_DAYS di pengaturan-service.ts
 // & DAY_NAMES-nya). Satu-satunya definisi "akhir pekan" untuk seluruh sistem
 // -- dipakai checkIn()/checkOut()/identify() untuk menolak absensi di
-// Sabtu/Minggu, oleh cron auto-alpha untuk skip, dan oleh dashboard
+// Sabtu/Minggu, dan oleh dashboard
 // (/dashboard & /) untuk menampilkan status "libur" alih-alih angka
 // perhitungan hari itu. JANGAN buat helper akhir-pekan duplikat di tempat
 // lain -- report-service.ts mengimpor helper ini juga.
@@ -253,7 +258,7 @@ export async function isHoliday(date: Date): Promise<boolean> {
 // Satu-satunya definisi "bukan hari sekolah" untuk seluruh sistem: akhir
 // pekan ATAU hari libur yang diatur admin di /pengaturan. Dipakai
 // checkIn()/checkOut()/identify() untuk menolak absensi, oleh
-// markUnrecordedAsAlpha() untuk skip auto-ALPHA, dan report-service.ts
+// report-service.ts
 // (lewat getHolidayDateSet + isWeekendDate) untuk perhitungan schoolDays.
 // JANGAN buat helper "hari sekolah" duplikat di tempat lain.
 export async function isNonSchoolDay(date: Date): Promise<boolean> {
@@ -360,7 +365,6 @@ function toSummary(student: {
 // - Perubahan status oleh admin/wali kelas -> setManualStatus()
 //   (koreksi status yang SUDAH tercatat, atau set SAKIT/IZIN/DISPENSASI/ALPHA
 //   untuk siswa yang masih BELUM_ABSEN, dari tabel /absensi)
-// - Auto-ALPHA batas akhir absensi -> markUnrecordedAsAlpha()
 //   (dipanggil oleh cron job harian, Section 11: siswa yang sampai batas
 //   waktu tertentu belum absen otomatis diberi status ALPHA)
 // - Rekap harian, statistik per kelas & aktivitas terbaru untuk
@@ -1167,93 +1171,45 @@ export class AttendanceService {
   }
 
   /**
-   * Auto-ALPHA batas akhir absensi (Section 11): siswa aktif yang SAMPAI SAAT
-   * INI belum punya record absensi pada `date` otomatis diberi status ALPHA.
-   * Dipanggil oleh cron job harian (lihat /api/cron/auto-alpha), BUKAN oleh
-   * UI guru/admin secara langsung.
-   *
-   * PENTING: siswa yang tidak scan BUKAN otomatis ALPHA sejak awal hari --
-   * mereka tetap BELUM_ABSEN sampai method ini dijalankan setelah batas waktu
-   * terlewati (mis. jam 12:00). Sebelum itu, admin/wali kelas tetap bisa
-   * menandai siswa SAKIT/IZIN/DISPENSASI lewat setManualStatus() seperti biasa
-   * -- method ini hanya menyentuh siswa yang MASIH BELUM_ABSEN saat dipanggil.
-   *
-   * `recordedById`/`userId` sengaja null (bukan user manapun) supaya di
-   * laporan/audit log jelas terlihat ini perubahan OTOMATIS oleh sistem,
-   * bukan input seorang guru/admin.
+   * Laporan harian untuk cron "laporan-harian": SEMUA kelas aktif beserta
+   * siswa yang TIDAK HADIR saja (status SAKIT/IZIN/DISPENSASI/ALPHA, atau
+   * belum punya record sama sekali). HADIR & TERLAMBAT dianggap hadir.
+   * Kelas tanpa siswa tidak hadir tetap dikembalikan (absentees kosong) agar
+   * bisa ditulis "Hadir Semua". Tanpa cache (job terjadwal harus data terkini).
    */
-  static async markUnrecordedAsAlpha(params: {
-    date: Date;
-  }): Promise<{ marked: number; alreadyRecorded: number; totalActive: number; skippedWeekend: boolean }> {
+  static async getAbsenteesByClass(params: { date: Date }): Promise<AbsenteeClass[]> {
     const { date } = params;
 
-    // Sabtu/Minggu ATAU hari libur bukan hari sekolah -- jangan pernah
-    // menandai siapapun ALPHA di hari libur (Section 11: BELUM_ABSEN !=
-    // ALPHA, dan hari libur bukan hari sekolah sama sekali, jadi tidak
-    // relevan menghitung siapapun "belum absen"). Guard ini yang membuat
-    // cron job (vercel.json, berjalan SETIAP hari) aman dijalankan tanpa
-    // perlu jadwal cron terpisah untuk Senin-Jumat saja.
-    if (await isNonSchoolDay(date)) {
-      return { marked: 0, alreadyRecorded: 0, totalActive: 0, skippedWeekend: true };
-    }
-
-    const students = await prisma.student.findMany({
-      where: { status: StudentStatus.ACTIVE },
-      select: { id: true, name: true, class: { select: { name: true } } },
+    const classes = await prisma.class.findMany({
+      where: { status: ClassStatus.ACTIVE },
+      select: {
+        name: true,
+        students: {
+          where: { status: StudentStatus.ACTIVE },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        },
+      },
+      orderBy: { name: "asc" },
     });
-    const studentIds = students.map((s) => s.id);
 
-    const existing = await prisma.attendance.findMany({
-      where: { date, studentId: { in: studentIds } },
-      select: { studentId: true },
-    });
-    const alreadyRecordedIds = new Set(existing.map((a) => a.studentId));
+    const studentIds = classes.flatMap((k) => k.students.map((s) => s.id));
+    const records = studentIds.length
+      ? await prisma.attendance.findMany({
+          where: { date, studentId: { in: studentIds } },
+          select: { studentId: true, status: true },
+        })
+      : [];
+    const statusByStudent = new Map(records.map((r) => [r.studentId, r.status]));
 
-    const toMark = students.filter((s) => !alreadyRecordedIds.has(s.id));
-    const serverTime = new Date();
-    let marked = 0;
-
-    for (const student of toMark) {
-      try {
-        await prisma.$transaction(async (tx) => {
-          const created = await tx.attendance.create({
-            data: {
-              studentId: student.id,
-              date,
-              checkInAt: serverTime,
-              status: AttendanceStatus.ALPHA,
-              method: AttendanceMethod.MANUAL,
-              recordedById: null,
-            },
-          });
-
-          await tx.auditLog.create({
-            data: {
-              userId: null,
-              action: AuditAction.STATUS_CHANGE,
-              entity: "Attendance",
-              entityId: created.id,
-              description: `Set status ${student.name} (${student.class.name}): BELUM_ABSEN -> ALPHA (otomatis oleh sistem, batas absensi terlewati)`,
-            },
-          });
-        });
-        marked += 1;
-      } catch (err) {
-        // Race condition: siswa sempat discan tepat saat job auto-ALPHA
-        // berjalan -> lewati, jangan timpa record yang baru saja tersimpan.
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    return {
-      marked,
-      alreadyRecorded: alreadyRecordedIds.size,
-      totalActive: students.length,
-      skippedWeekend: false,
-    };
+    return classes.map((kelas) => ({
+      className: kelas.name,
+      absentees: kelas.students.flatMap((s) => {
+        const status = statusByStudent.get(s.id);
+        if (status === AttendanceStatus.HADIR || status === AttendanceStatus.TERLAMBAT) return [];
+        return [{ name: s.name, status: status ?? ("BELUM_ABSEN" as const) }];
+      }),
+    }));
   }
 
   /**

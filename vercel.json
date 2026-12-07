@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/cron/auto-alpha",
+      "path": "/api/cron/laporan-harian",
       "schedule": "0 5 * * *"
     },
     {

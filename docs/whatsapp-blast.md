@@ -2036,7 +2036,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
 | Env var | Isi |
 | --- | --- |
 | `FONNTE_ABSENCE_GROUP_ID` | ID grup WhatsApp tujuan, format `120363xxxxxxxxxx@g.us` |
-| `CRON_SECRET` | Sudah ada (dipakai juga oleh auto-ALPHA) |
+| `CRON_SECRET` | Sudah ada (dipakai juga oleh cron laporan harian) |
 
 * ID grup didapat dari Fonnte: panggil *update group list* (`/fetch-group`) **sekali** (jangan berulang — risiko banned), lalu *get group list* (`/get-whatsapp-group`). Nomor pengirim aktif harus sudah **anggota grup** tersebut.
 * Nilai divalidasi dengan regex `^\d+(-\d+)?@g\.us$`. Jika kosong/salah format → blast di-skip dan dicatat di server log (mencegah daftar nama terkirim ke nomor pribadi yang salah).
@@ -2044,7 +2044,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
 
 ## 46.3 Keamanan & Keandalan
 
-* Endpoint `GET /api/cron/blast-belum-absen` dijaga `Authorization: Bearer <CRON_SECRET>` (pola sama dengan `auto-alpha`); `/api/cron` sudah dikecualikan dari middleware login.
+* Endpoint `GET /api/cron/blast-belum-absen` dijaga `Authorization: Bearer <CRON_SECRET>` (pola sama dengan `laporan-harian`); `/api/cron` sudah dikecualikan dari middleware login.
 * Pengiriman **sekuensial** dengan jeda acak 2–4 detik antar pesan (tanpa `Promise.all()`); `maxDuration = 120`.
 * Tanpa retry otomatis. Berhenti jika `NO_ACTIVE_SENDER`, atau gagal **3 kali berturut-turut**.
 * Guard duplikasi event Vercel Cron: penanda `AuditLog` (`entity = "AbsenceBlast"`, `entityId = YYYY-MM-DD`, `action = CREATE`) ditulis sebelum kirim. Bukan lock atomik.
@@ -2055,7 +2055,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
 
 * Plan **Hobby**: cron hanya presisi per-jam — job `0 0 * * *` bisa berjalan kapan saja antara 07:00–07:59 WIB. Untuk tepat 07:00 dibutuhkan plan **Pro**.
 * Siswa yang datang antara 07:00 dan `lateAfter` (default 07:15) masih berstatus HADIR bila scan, tetapi pada pukul 07:00 mereka belum punya record sehingga ikut terdaftar "belum absen". Ini konsekuensi jam blast tetap 07:00.
-* Auto-ALPHA berjalan 12:00 WIB, jadi blast 07:00 selalu membaca kondisi sebelum siswa ditandai ALPHA otomatis.
+* Cron auto-ALPHA sudah **dihapus**. Siswa yang tidak scan tetap tanpa record sampai admin/wali kelas menetapkan statusnya.
 
 ## 46.5 File
 
@@ -2067,3 +2067,11 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
 | `app/api/cron/blast-belum-absen/route.ts` | **BARU** — endpoint cron |
 | `lib/constants/audit-log.ts` | + label entity `AbsenceBlast` |
 | `vercel.json` | + jadwal cron `0 0 * * *` |
+
+## 46.6 Laporan Harian Siswa Tidak Hadir (menggantikan auto-ALPHA)
+
+* Endpoint `GET /api/cron/laporan-harian` (`vercel.json`: `0 5 * * *` = 12:00 WIB), dijaga `CRON_SECRET`; `?force=1` untuk kirim ulang manual.
+* Satu pesan ke grup (`FONNTE_REPORT_GROUP_ID`, fallback `FONNTE_ABSENCE_GROUP_ID`) berisi tanggal dan semua kelas aktif; kelas tanpa siswa tidak hadir ditulis `Hadir Semua`.
+* Kode alasan: `(i)` izin, `(s)` sakit, `(d)` dispensasi, `(a)` alpha, `(b)` belum ada keterangan/belum absen. HADIR dan TERLAMBAT tidak ditampilkan.
+* Hari non-sekolah di-skip. Guard duplikasi lewat `AuditLog` (`entity = "DailyAbsenceReport"`).
+* File: `lib/services/daily-report-service.ts`, `app/api/cron/laporan-harian/route.ts`, `AttendanceService.getAbsenteesByClass()`.

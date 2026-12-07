@@ -208,7 +208,7 @@ export async function updateDefaultSchedule(
 // ============================================================
 // Hari Libur — khusus SUPERADMIN (Section 11 project spec: hari libur
 // non-akhir-pekan tidak boleh dihitung sebagai hari sekolah, baik untuk
-// checkIn/checkOut/identify, auto-ALPHA, maupun perhitungan schoolDays di
+// checkIn/checkOut/identify, laporan harian, maupun perhitungan schoolDays di
 // laporan -- lihat isNonSchoolDay()/getHolidayDateSet() di
 // attendance-service.ts).
 // ============================================================
