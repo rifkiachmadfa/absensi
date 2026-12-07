@@ -46,8 +46,8 @@ export function ScannerBridgePanel({
         <BluetoothOff className="size-6 text-muted-foreground" />
         <p className="text-sm font-medium text-foreground">Scanner meja tidak terdeteksi</p>
         <p className="text-xs text-muted-foreground">
-          Pastikan aplikasi scanner-bridge sedang berjalan di PC ini
-          (<code className="rounded bg-muted px-1 py-0.5">scanner-bridge.exe --serve</code>).
+          Buka aplikasi <span className="font-medium text-foreground">Scanner Bridge</span> di PC ini
+          (ikon di dekat jam). Kalau baru pertama kali, izinkan situs ini di jendela aplikasinya.
         </p>
       </div>
     );
@@ -59,15 +59,21 @@ export function ScannerBridgePanel({
         {scanners.map((s) => (
           <div
             key={s.id}
-            className="flex items-center justify-between rounded-lg border border-border bg-[#EAF7F8] px-3 py-2"
+            className={`flex items-center justify-between rounded-lg border border-border px-3 py-2 ${s.online === false ? "bg-muted/40" : "bg-[#EAF7F8]"}`}
           >
             <span className="flex items-center gap-2 text-sm font-medium text-foreground">
               <Bluetooth className="size-4 text-[#22949E]" />
               {s.name}
             </span>
-            <span className="rounded-full bg-[#22949E] px-2 py-0.5 text-xs font-medium text-white">
-              Siap
-            </span>
+            {s.online === false ? (
+              <span className="rounded-full bg-[#FFFBEB] px-2 py-0.5 text-xs font-medium text-[#D97706]">
+                ✕ Tidak terhubung
+              </span>
+            ) : (
+              <span className="rounded-full bg-[#22949E] px-2 py-0.5 text-xs font-medium text-white">
+                ✓ Siap
+              </span>
+            )}
           </div>
         ))}
       </div>

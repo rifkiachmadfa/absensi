@@ -1,0 +1,377 @@
+diff --git a/scanner-bridge/README.md b/scanner-bridge/README.md
+index 541b5f6..ea42617 100644
+--- a/scanner-bridge/README.md
++++ b/scanner-bridge/README.md
+@@ -12,8 +12,13 @@ Next.js lewat endpoint yang sama dengan kamera HP.
+ 2. **Tambah scanner**: tombol **＋ Tambah scanner**, ikuti langkahnya:
+    - Scanner Bluetooth: nyalakan scanner dan aktifkan mode pairing → **Cari scanner Bluetooth** → pilih → **Hubungkan**. Kalau diminta PIN, biasanya `0000` atau `1234`.
+    - Scanner USB, atau sudah terpasang di Windows sebelumnya: **Hubungkan lewat scan**, lalu scan satu barcode apa saja.
+-3. **Izinkan situs**: saat halaman Absensi pertama kali dibuka, muncul kotak kuning di jendela aplikasi → **Izinkan** (hanya kalau itu alamat aplikasi absensi sekolah). Cukup sekali.
+-4. Buka halaman **Absensi** di browser. Header berubah menjadi hijau "Tersambung ke halaman web".
++3. **Isi alamat halaman Absensi** (sekali): **Pengaturan → Alamat halaman Absensi**, mis. `https://absensi.sekolah.sch.id/absensi/scanner-fisik`.
++   Situs itu otomatis diizinkan (tanpa kotak "Izinkan") dan tombol **Buka halaman Absensi** aktif. Centang
++   **"Buka halaman ini otomatis saat Scanner Bridge dimulai"** bersama **"Jalankan otomatis saat Windows menyala"**:
++   nyalakan PC, bridge dan halaman Absensi terbuka sendiri.
++   (Cara lain: biarkan kosong, buka halaman Absensi manual, lalu klik **Izinkan** di kotak kuning.)
++4. Header aplikasi berubah menjadi hijau "Tersambung ke halaman web". Halaman web menyambung ulang sendiri, jadi urutan
++   buka (bridge dulu atau browser dulu) tidak masalah.
+ 
+ Menutup jendela (X) hanya menyembunyikannya ke tray; scanner tetap bekerja. **Keluar** ada di menu klik-kanan ikon tray.
+ **Pengaturan** menyediakan "Jalankan otomatis saat Windows menyala".
+diff --git a/scanner-bridge/src/ScannerBridge.App/Hosting/BridgeHost.cs b/scanner-bridge/src/ScannerBridge.App/Hosting/BridgeHost.cs
+index 10b9368..d419799 100644
+--- a/scanner-bridge/src/ScannerBridge.App/Hosting/BridgeHost.cs
++++ b/scanner-bridge/src/ScannerBridge.App/Hosting/BridgeHost.cs
+@@ -150,6 +150,31 @@ public sealed class BridgeHost : IDisposable
+         }
+     }
+ 
++    // ------------------------------------------------------------ halaman Absensi
++
++    /// <summary>
++    /// Buka alamat halaman Absensi (Pengaturan) di browser bawaan. False kalau
++    /// belum diatur atau browser tidak bisa dibuka. Browser yang dibuka lebih
++    /// dulu dari bridge pun tidak masalah: client web menyambung ulang otomatis.
++    /// </summary>
++    public bool OpenWebApp()
++    {
++        var url = Store.Current.WebAppUrl;
++        if (string.IsNullOrEmpty(url)) return false;
++
++        try
++        {
++            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
++            Log.Info($"Membuka halaman Absensi: {url}");
++            return true;
++        }
++        catch (Exception ex)
++        {
++            Log.Warn($"Gagal membuka halaman Absensi: {ex.Message}");
++            return false;
++        }
++    }
++
+     // ------------------------------------------------------------ situs
+ 
+     private void OnOriginBlocked(string origin)
+diff --git a/scanner-bridge/src/ScannerBridge.App/Ui/Dialogs.cs b/scanner-bridge/src/ScannerBridge.App/Ui/Dialogs.cs
+index 4712eaa..0c583ab 100644
+--- a/scanner-bridge/src/ScannerBridge.App/Ui/Dialogs.cs
++++ b/scanner-bridge/src/ScannerBridge.App/Ui/Dialogs.cs
+@@ -67,6 +67,8 @@ internal sealed class PromptDialog : DialogBase
+ internal sealed class SettingsDialog : DialogBase
+ {
+     private readonly BridgeHost _host;
++    private readonly TextBox _webUrl = new();
++    private readonly CheckBox _openOnStart = new();
+     private readonly NumericUpDown _port = new();
+     private readonly TextBox _token = new();
+     private readonly CheckBox _showToken = new();
+@@ -74,7 +76,7 @@ internal sealed class SettingsDialog : DialogBase
+     private readonly ListBox _origins = new();
+     private readonly FlatButton _removeOrigin = new("Cabut izin");
+ 
+-    public SettingsDialog(BridgeHost host) : base("Pengaturan", 560, 640)
++    public SettingsDialog(BridgeHost host) : base("Pengaturan", 560, 780)
+     {
+         _host = host;
+         var cfg = host.Store.Current;
+@@ -89,6 +91,26 @@ internal sealed class SettingsDialog : DialogBase
+             return l;
+         }
+ 
++        Add("Halaman Absensi", Theme.Section, Theme.Text, 10);
++
++        Add("Alamat halaman Absensi", Theme.BodyStrong, Theme.Text, 2);
++        _webUrl.Font = Theme.Body;
++        _webUrl.PlaceholderText = "https://absensi.sekolah.sch.id/absensi/scanner-fisik";
++        _webUrl.Text = cfg.WebAppUrl ?? "";
++        _webUrl.Location = new Point(LogicalToDeviceUnits(24), LogicalToDeviceUnits(y));
++        _webUrl.Width = LogicalToDeviceUnits(512);
++        Controls.Add(_webUrl);
++        y += 36;
++        Add("Situs ini otomatis diizinkan menerima hasil scan, jadi tidak perlu menunggu kotak \"Izinkan\". Kosongkan kalau belum perlu.", Theme.Caption, Theme.TextMuted, 8);
++
++        _openOnStart.Text = "Buka halaman ini otomatis saat Scanner Bridge dimulai";
++        _openOnStart.Font = Theme.Body;
++        _openOnStart.AutoSize = true;
++        _openOnStart.Checked = cfg.OpenWebAppOnStart;
++        _openOnStart.Location = new Point(LogicalToDeviceUnits(24), LogicalToDeviceUnits(y));
++        Controls.Add(_openOnStart);
++        y += 44;
++
+         Add("Koneksi ke halaman web", Theme.Section, Theme.Text, 10);
+ 
+         Add("Port", Theme.BodyStrong, Theme.Text, 2);
+@@ -153,8 +175,8 @@ internal sealed class SettingsDialog : DialogBase
+         var save = new FlatButton("Simpan", ButtonKind.Primary);
+         var cancel = new FlatButton("Batal") { DialogResult = DialogResult.Cancel };
+         save.Width = cancel.Width = LogicalToDeviceUnits(100);
+-        cancel.Location = new Point(LogicalToDeviceUnits(560 - 24 - 100), LogicalToDeviceUnits(640 - 64));
+-        save.Location = new Point(LogicalToDeviceUnits(560 - 24 - 100 - 8 - 100), LogicalToDeviceUnits(640 - 64));
++        cancel.Location = new Point(LogicalToDeviceUnits(560 - 24 - 100), LogicalToDeviceUnits(780 - 64));
++        save.Location = new Point(LogicalToDeviceUnits(560 - 24 - 100 - 8 - 100), LogicalToDeviceUnits(780 - 64));
+         save.Click += (_, _) => Save();
+         Controls.AddRange([save, cancel]);
+         CancelButton = cancel;
+@@ -178,8 +200,19 @@ internal sealed class SettingsDialog : DialogBase
+         var port = (int)_port.Value;
+         var token = _token.Text.Trim();
+ 
++        var webUrl = _webUrl.Text.Trim();
++        if (webUrl.Length > 0 && ConfigStore.NormalizeWebAppUrl(webUrl) is null)
++        {
++            MessageBox.Show(this, "Alamat halaman Absensi tidak valid. Contoh yang benar:\r\nhttps://absensi.sekolah.sch.id/absensi/scanner-fisik",
++                "Scanner Bridge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
++            _webUrl.Focus();
++            return;
++        }
++
+         try
+         {
++            if (!_host.Store.SetWebApp(webUrl, _openOnStart.Checked)) return;
++
+             if (port != cfg.WebSocket.Port || token != cfg.WebSocket.Token)
+             {
+                 _host.Store.UpdateWebSocket(port, token);
+diff --git a/scanner-bridge/src/ScannerBridge.App/Ui/MainForm.cs b/scanner-bridge/src/ScannerBridge.App/Ui/MainForm.cs
+index 7d119dd..048e4cc 100644
+--- a/scanner-bridge/src/ScannerBridge.App/Ui/MainForm.cs
++++ b/scanner-bridge/src/ScannerBridge.App/Ui/MainForm.cs
+@@ -32,6 +32,7 @@ internal sealed class MainForm : Form
+ 
+     // halaman scanner
+     private readonly Label _count = UiKit.Label("", Theme.Caption, Theme.TextMuted);
++    private readonly FlatButton _openWeb = new("Buka halaman Absensi", ButtonKind.Secondary);
+     private readonly FlowLayoutPanel _rows = new();
+     private readonly CardPanel _empty = new();
+     private readonly Label _connectionInfo = UiKit.Label("", Theme.Caption, Theme.TextSecondary);
+@@ -156,14 +157,16 @@ internal sealed class MainForm : Form
+         add.Margin = new Padding(0);
+         add.Click += (_, _) => OpenPairing();
+         var settings = new FlatButton("Pengaturan") { Dock = DockStyle.Right };
+-        settings.Click += (_, _) =>
++        settings.Click += (_, _) => OpenSettings();
++        _openWeb.Dock = DockStyle.Right;
++        _openWeb.Click += (_, _) =>
+         {
+-            using var dialog = new SettingsDialog(_host);
+-            dialog.ShowDialog(this);
+-            Refresh_();
++            if (!_host.OpenWebApp()) OpenSettings(); // belum ada alamat: arahkan ke tempat mengisinya
+         };
+         head.Controls.AddRange([title, _count, settings, add]);
+         head.Controls.SetChildIndex(add, 0);
++        head.Controls.Add(_openWeb);
++        head.Controls.SetChildIndex(_openWeb, 1); // urutan dari kanan: Pengaturan, Buka halaman Absensi, Tambah scanner
+ 
+         _rows.Dock = DockStyle.Fill;
+         _rows.FlowDirection = FlowDirection.TopDown;
+@@ -239,6 +242,13 @@ internal sealed class MainForm : Form
+ 
+     // ------------------------------------------------------------ aksi
+ 
++    private void OpenSettings()
++    {
++        using var dialog = new SettingsDialog(_host);
++        dialog.ShowDialog(this);
++        Refresh_();
++    }
++
+     public void OpenPairing()
+     {
+         using var dialog = new PairingDialog(_host);
+@@ -303,6 +313,7 @@ internal sealed class MainForm : Form
+                 break;
+         }
+ 
++        _openWeb.Text = _host.Store.Current.WebAppUrl is null ? "Atur alamat Absensi" : "Buka halaman Absensi";
+         _toggle.Text = _host.IsPaused ? "Lanjutkan" : "Jeda";
+         _toggle.Visible = _host.ServerStatus is ServerStatus.Running or ServerStatus.Stopped;
+         _connectionInfo.Text = _host.ServerStatus == ServerStatus.Running
+@@ -316,7 +327,9 @@ internal sealed class MainForm : Form
+         var btOff = _host.AdapterState == BluetoothAdapterState.Off && _host.Store.Current.Scanners.Any(s => s.BluetoothAddress is not null);
+         var serverProblem = _host.ServerStatus is ServerStatus.PortInUse or ServerStatus.Error;
+ 
+-        var key = $"{btOff}|{serverProblem}:{_host.ServerMessage}|{string.Join(',', origins)}";
++        var needWebApp = _host.Store.Current.WebAppUrl is null && origins.Count == 0;
++
++        var key = $"{btOff}|{serverProblem}:{_host.ServerMessage}|{string.Join(',', origins)}|{needWebApp}";
+         if (key == _bannerKey) return;
+         _bannerKey = key;
+ 
+@@ -341,6 +354,15 @@ internal sealed class MainForm : Form
+                 Theme.YellowSoft, Theme.Text, allow, ignore));
+         }
+ 
++        if (needWebApp)
++        {
++            var set = new FlatButton("Atur sekarang", ButtonKind.Primary);
++            set.Click += (_, _) => OpenSettings();
++            _banners.Controls.Add(Banner(
++                "!  Isi alamat halaman Absensi di Pengaturan: situs otomatis diizinkan dan halaman bisa dibuka langsung dari sini.",
++                Theme.TealSoft, Theme.Text, set));
++        }
++
+         if (btOff)
+         {
+             var on = new FlatButton("Nyalakan Bluetooth", ButtonKind.Secondary);
+diff --git a/scanner-bridge/src/ScannerBridge.App/Ui/TrayApplication.cs b/scanner-bridge/src/ScannerBridge.App/Ui/TrayApplication.cs
+index 5037379..212ca13 100644
+--- a/scanner-bridge/src/ScannerBridge.App/Ui/TrayApplication.cs
++++ b/scanner-bridge/src/ScannerBridge.App/Ui/TrayApplication.cs
+@@ -38,10 +38,12 @@ internal sealed class TrayApplication : ApplicationContext
+         var menu = new ContextMenuStrip { Font = Theme.Body };
+         var open = new ToolStripMenuItem("Buka Scanner Bridge");
+         open.Click += (_, _) => ShowMain();
++        var openWeb = new ToolStripMenuItem("Buka halaman Absensi");
++        openWeb.Click += (_, _) => { if (!_host.OpenWebApp()) ShowMain(); }; // belum diatur -> tampilkan jendela (ada banner "Atur alamat")
+         _pauseItem.Click += (_, _) => _host.SetPaused(!_host.IsPaused);
+         var exit = new ToolStripMenuItem("Keluar");
+         exit.Click += (_, _) => ExitApp();
+-        menu.Items.AddRange(new ToolStripItem[] { open, _statusItem, new ToolStripSeparator(), _pauseItem, new ToolStripSeparator(), exit });
++        menu.Items.AddRange(new ToolStripItem[] { open, openWeb, _statusItem, new ToolStripSeparator(), _pauseItem, new ToolStripSeparator(), exit });
+ 
+         _tray = new NotifyIcon
+         {
+@@ -60,6 +62,9 @@ internal sealed class TrayApplication : ApplicationContext
+         UpdateTray();
+ 
+         if (!startMinimized || _host.Scanners.Count == 0) ShowMain();
++
++        // Satu langkah dari boot ke siap pakai: bridge sudah aktif, lalu halaman Absensi dibuka.
++        if (store.Current.OpenWebAppOnStart) _host.OpenWebApp();
+     }
+ 
+     private void ShowMain()
+diff --git a/scanner-bridge/src/ScannerBridge.Core/Config/ConfigStore.cs b/scanner-bridge/src/ScannerBridge.Core/Config/ConfigStore.cs
+index f4592b4..e57a6f0 100644
+--- a/scanner-bridge/src/ScannerBridge.Core/Config/ConfigStore.cs
++++ b/scanner-bridge/src/ScannerBridge.Core/Config/ConfigStore.cs
+@@ -188,6 +188,43 @@ public sealed class ConfigStore
+         return removed;
+     }
+ 
++    // ------------------------------------------------------------ halaman web
++
++    /// <summary>Alamat http/https valid, atau null. Tidak ada skema lain (file://, javascript:, dst.).</summary>
++    public static string? NormalizeWebAppUrl(string? url)
++    {
++        if (string.IsNullOrWhiteSpace(url)) return null;
++        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return null;
++        if (uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host)) return null;
++        return uri.AbsoluteUri;
++    }
++
++    /// <summary>
++    /// Simpan alamat halaman Absensi. Mengisi alamat adalah persetujuan
++    /// eksplisit operator, jadi origin-nya langsung dimasukkan ke
++    /// allowedOrigins (tanpa kotak "Izinkan"). Alamat kosong menghapus
++    /// alamat tersimpan tetapi TIDAK mencabut izin yang sudah ada. Alamat
++    /// tidak valid ditolak (false) dan config tidak berubah.
++    /// </summary>
++    public bool SetWebApp(string? url, bool openOnStart)
++    {
++        var normalized = NormalizeWebAppUrl(url);
++        if (!string.IsNullOrWhiteSpace(url) && normalized is null) return false;
++
++        Mutate(cfg =>
++        {
++            cfg.WebAppUrl = normalized;
++            cfg.OpenWebAppOnStart = normalized is not null && openOnStart;
++
++            var origin = NormalizeOrigin(normalized);
++            if (origin is not null && !cfg.AllowedOrigins.Any(o => string.Equals(o, origin, StringComparison.OrdinalIgnoreCase)))
++            {
++                cfg.AllowedOrigins.Add(origin);
++            }
++        });
++        return true;
++    }
++
+     // ------------------------------------------------------------ websocket
+ 
+     public void UpdateWebSocket(int port, string token)
+diff --git a/scanner-bridge/src/ScannerBridge.Core/Config/ScannerMapConfig.cs b/scanner-bridge/src/ScannerBridge.Core/Config/ScannerMapConfig.cs
+index 3f2aea5..58fb79d 100644
+--- a/scanner-bridge/src/ScannerBridge.Core/Config/ScannerMapConfig.cs
++++ b/scanner-bridge/src/ScannerBridge.Core/Config/ScannerMapConfig.cs
+@@ -88,6 +88,19 @@ public sealed class ScannerMapConfig
+     [JsonPropertyName("allowedOrigins")]
+     public List<string> AllowedOrigins { get; set; } = [];
+ 
++    /// <summary>
++    /// BARU: alamat halaman Absensi yang dibuka tombol "Buka halaman Absensi"
++    /// (mis. "https://absensi.sekolah.sch.id/absensi/scanner-fisik"). Origin-nya
++    /// otomatis ikut masuk <see cref="AllowedOrigins"/> saat diisi lewat
++    /// Pengaturan, jadi operator tidak perlu menunggu kotak "Izinkan".
++    /// </summary>
++    [JsonPropertyName("webAppUrl")]
++    public string? WebAppUrl { get; set; }
++
++    /// <summary>BARU: buka <see cref="WebAppUrl"/> di browser otomatis setiap Scanner Bridge dimulai.</summary>
++    [JsonPropertyName("openWebAppOnStart")]
++    public bool OpenWebAppOnStart { get; set; }
++
+     /// <summary>
+     /// Jeda diam (ms) default yang dianggap "satu scan selesai" untuk
+     /// scanner yang TIDAK mengisi "completionTimeoutMs" sendiri.
+@@ -128,6 +141,7 @@ public sealed class ScannerMapConfig
+         WebSocket.Token ??= "";
+         if (WebSocket.Port is < MinPort or > MaxPort) WebSocket.Port = 8765;
+         if (DefaultCompletionTimeoutMs <= 0) DefaultCompletionTimeoutMs = 80;
++        WebAppUrl = ConfigStore.NormalizeWebAppUrl(WebAppUrl); // nilai tulisan tangan yang tidak valid dibuang
+         return this;
+     }
+ 
+diff --git a/scanner-bridge/tests/ScannerBridge.Tests/ConfigTests.cs b/scanner-bridge/tests/ScannerBridge.Tests/ConfigTests.cs
+index ba7419d..ed6e544 100644
+--- a/scanner-bridge/tests/ScannerBridge.Tests/ConfigTests.cs
++++ b/scanner-bridge/tests/ScannerBridge.Tests/ConfigTests.cs
+@@ -178,6 +178,46 @@ internal static class ConfigTests
+             T.True(ConfigStore.NormalizeBluetoothAddress(null) is null, "null");
+         });
+ 
++        await T.Run("SetWebApp: menyimpan alamat, otomatis mengizinkan origin-nya, dan bertahan setelah dibuka ulang", () =>
++        {
++            var path = Path.Combine(T.TempDir(), "m.json");
++            var store = new ConfigStore(path, new ScannerMapConfig());
++
++            T.True(store.SetWebApp("https://Absensi.Sekolah.sch.id/absensi/scanner-fisik", openOnStart: true), "alamat valid diterima");
++            T.True(store.IsOriginAllowed("https://absensi.sekolah.sch.id"), "origin otomatis diizinkan (tanpa kotak Izinkan)");
++            T.True(store.Current.OpenWebAppOnStart, "buka otomatis aktif");
++
++            var reloaded = ScannerMapConfig.LoadOrDefault(path);
++            T.Eq("https://absensi.sekolah.sch.id/absensi/scanner-fisik", reloaded.WebAppUrl, "alamat tersimpan");
++            T.True(reloaded.OpenWebAppOnStart, "pilihan tersimpan");
++            T.Eq(1, reloaded.AllowedOrigins.Count, "origin tidak digandakan");
++
++            store.SetWebApp("https://absensi.sekolah.sch.id/lain", openOnStart: false); // alamat berbeda, origin sama
++            T.Eq(1, store.Current.AllowedOrigins.Count, "origin sama tidak ditambah lagi");
++        });
++
++        await T.Run("SetWebApp: alamat tidak valid ditolak tanpa mengubah config; alamat kosong hanya menghapus alamat", () =>
++        {
++            var store = new ConfigStore(Path.Combine(T.TempDir(), "m.json"), new ScannerMapConfig());
++            store.SetWebApp("https://a.example/absensi", true);
++
++            foreach (var bad in new[] { "bukan url", "javascript:alert(1)", "file:///C:/x.html", "ftp://a.example" })
++                T.True(!store.SetWebApp(bad, true), $"harus ditolak: {bad}");
++            T.Eq("https://a.example/absensi", store.Current.WebAppUrl, "alamat lama tidak berubah");
++
++            T.True(store.SetWebApp("  ", true), "kosong diterima (menghapus)");
++            T.True(store.Current.WebAppUrl is null, "alamat dihapus");
++            T.True(!store.Current.OpenWebAppOnStart, "buka otomatis mati tanpa alamat");
++            T.True(store.IsOriginAllowed("https://a.example"), "izin lama TIDAK dicabut");
++        });
++
++        await T.Run("alamat tulisan tangan yang tidak valid di file dibuang saat dibaca", () =>
++        {
++            var path = Path.Combine(T.TempDir(), "m.json");
++            File.WriteAllText(path, "{ \"webAppUrl\": \"javascript:alert(1)\", \"openWebAppOnStart\": true }");
++            T.True(ScannerMapConfig.LoadOrDefault(path).WebAppUrl is null, "skema berbahaya dibuang");
++        });
++
+         await T.Run("UpdateWebSocket memvalidasi rentang port", async () =>
+         {
+             var store = new ConfigStore(Path.Combine(T.TempDir(), "m.json"), new ScannerMapConfig());

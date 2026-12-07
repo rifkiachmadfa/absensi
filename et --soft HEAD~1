@@ -1,0 +1,66 @@
+[33mcommit 5fd181c73a0a1b54b052851ce7f6220e1a4cdcdf[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: rifki achmad fachrezy <rifkiachmadfachrezy@gmail.com>
+Date:   Mon Dec 7 21:32:24 2026 +0700
+
+    current
+
+ components/absensi/scanner-bridge-panel.tsx        |   18 [32m+[m[31m-[m
+ lib/scanner-bridge/scanner-bridge-client.ts        |    5 [32m+[m[31m-[m
+ scanner-bridge-app.patch                           | 7489 [32m++++++++++++++++++++[m
+ scanner-bridge/.gitignore                          |    5 [32m+[m
+ scanner-bridge/README.md                           |  345 [32m+[m[31m-[m
+ scanner-bridge/ScannerBridge.csproj                |   49 [31m-[m
+ scanner-bridge/ScannerBridge.sln                   |   42 [32m+[m
+ scanner-bridge/config/scanner-map.example.json     |   22 [32m+[m[31m-[m
+ scanner-bridge/publish2/D3DCompiler_47_cor3.dll    |  Bin [31m0[m -> [32m4741488[m bytes
+ scanner-bridge/publish2/PenImc_cor3.dll            |  Bin [31m0[m -> [32m158032[m bytes
+ .../publish2/PresentationNative_cor3.dll           |  Bin [31m0[m -> [32m1234728[m bytes
+ scanner-bridge/publish2/ScannerBridge.Core.pdb     |  Bin [31m0[m -> [32m24332[m bytes
+ scanner-bridge/publish2/scanner-bridge.exe         |  Bin [31m0[m -> [32m179144842[m bytes
+ scanner-bridge/publish2/scanner-bridge.pdb         |  Bin [31m0[m -> [32m41000[m bytes
+ scanner-bridge/publish2/vcruntime140_cor3.dll      |  Bin [31m0[m -> [32m124544[m bytes
+ scanner-bridge/publish2/wpfgfx_cor3.dll            |  Bin [31m0[m -> [32m1956136[m bytes
+ .../scanner-bridge-update-alamat-absensi.patch     |  377 [32m+[m
+ scanner-bridge/src/Logging/Log.cs                  |   25 [31m-[m
+ scanner-bridge/src/Mapping/ScannerMapConfig.cs     |  146 [31m-[m
+ .../src/Mapping/ScannerMappingService.cs           |   75 [31m-[m
+ .../src/Networking/ScannerWebSocketServer.cs       |  369 [31m-[m
+ scanner-bridge/src/Program.cs                      |  291 [31m-[m
+ .../src/ScannerBridge.App/Assets/app.ico           |  Bin [31m0[m -> [32m18842[m bytes
+ .../Bluetooth/BluetoothService.cs                  |  364 [32m+[m
+ .../src/ScannerBridge.App/Cli/CliModes.cs          |  202 [32m+[m
+ .../Discovery/DiscoveryService.cs                  |    8 [32m+[m[31m-[m
+ .../src/ScannerBridge.App/Hosting/BridgeHost.cs    |  340 [32m+[m
+ .../ScannerBridge.App/Hosting/SingleInstance.cs    |   43 [32m+[m
+ .../Hosting/StartupRegistration.cs                 |   50 [32m+[m
+ scanner-bridge/src/ScannerBridge.App/Program.cs    |   57 [32m+[m
+ .../RawInput/NativeMethods.cs                      |   12 [32m+[m
+ .../RawInput/RawDeviceInfo.cs                      |    0
+ .../RawInput/RawInputListener.cs                   |   36 [32m+[m[31m-[m
+ .../RawInput/RawInputWindow.cs                     |    0
+ .../src/ScannerBridge.App/ScannerBridge.App.csproj |   39 [32m+[m
+ .../src/ScannerBridge.App/Ui/BrandIcon.cs          |  111 [32m+[m
+ .../src/ScannerBridge.App/Ui/Controls.cs           |  209 [32m+[m
+ scanner-bridge/src/ScannerBridge.App/Ui/Dialogs.cs |  235 [32m+[m
+ .../src/ScannerBridge.App/Ui/MainForm.cs           |  485 [32m++[m
+ .../src/ScannerBridge.App/Ui/PairingDialog.cs      |  607 [32m++[m
+ .../src/ScannerBridge.App/Ui/ScannerRow.cs         |  127 [32m+[m
+ scanner-bridge/src/ScannerBridge.App/Ui/Theme.cs   |   86 [32m+[m
+ .../src/ScannerBridge.App/Ui/TrayApplication.cs    |  136 [32m+[m
+ .../src/ScannerBridge.Core/Config/ConfigPaths.cs   |   47 [32m+[m
+ .../src/ScannerBridge.Core/Config/ConfigStore.cs   |  289 [32m+[m
+ .../ScannerBridge.Core/Config/ScannerMapConfig.cs  |  194 [32m+[m
+ .../src/ScannerBridge.Core/Logging/Log.cs          |  175 [32m+[m
+ .../Mapping/ScannerMappingService.cs               |   41 [32m+[m
+ .../src/ScannerBridge.Core/Mapping/ScannerState.cs |   58 [32m+[m
+ .../ScannerBridge.Core/Models/DiscoveredDevice.cs  |   20 [32m+[m
+ .../Networking/LocalWebSocketServer.cs             |  675 [32m++[m
+ .../ScannerBridge.Core/ScannerBridge.Core.csproj   |   23 [32m+[m
+ .../Scanning/ScanBurstDetector.cs                  |   79 [32m+[m
+ .../tests/ScannerBridge.Tests/ConfigTests.cs       |  229 [32m+[m
+ .../tests/ScannerBridge.Tests/Harness.cs           |   68 [32m+[m
+ .../tests/ScannerBridge.Tests/LogicTests.cs        |  102 [32m+[m
+ .../tests/ScannerBridge.Tests/Program.cs           |   11 [32m+[m
+ .../ScannerBridge.Tests/ScannerBridge.Tests.csproj |   22 [32m+[m
+ .../tests/ScannerBridge.Tests/WebSocketTests.cs    |  335 [32m+[m
+ 59 files changed, 13534 insertions(+), 1239 deletions(-)

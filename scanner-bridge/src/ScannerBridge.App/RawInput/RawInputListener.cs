@@ -46,7 +46,7 @@ public sealed class RawInputListener : IDisposable
     }
 
     private readonly RawInputWindow _window;
-    private readonly ScannerMapConfig _config;
+    private readonly ConfigStore _store;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, DeviceBuffer> _buffers = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, ScannerEntry?> _deviceIdentityCache = new();
     private readonly System.Threading.Timer _completionTimer;
@@ -68,7 +68,7 @@ public sealed class RawInputListener : IDisposable
     /// yang jauh yang perlu dinaikkan.
     /// </summary>
     private int CompletionTimeoutForScanner(ScannerEntry identity)
-        => identity.CompletionTimeoutMs ?? _config.DefaultCompletionTimeoutMs;
+        => identity.CompletionTimeoutMs ?? _store.Current.DefaultCompletionTimeoutMs;
 
     public event Action<ScanCompletedEventArgs>? ScanCompleted;
 
@@ -78,11 +78,22 @@ public sealed class RawInputListener : IDisposable
     /// tidak terbaca, apa device-nya belum ter-assign?"), tidak memicu
     /// business logic apa pun.
     /// </summary>
-    public event Action<IntPtr>? UnmappedDeviceKeystroke;
+    public event Action<IntPtr, DateTime>? UnmappedKeyDown;
 
-    public RawInputListener(ScannerMapConfig config)
+    /// <summary>
+    /// Path device lengkap untuk satu hDevice (dipakai UI pairing untuk
+    /// mendaftarkan device yang baru saja terdeteksi mengirim scan).
+    /// </summary>
+    public static string? PathOf(IntPtr hDevice) => RawDeviceInfoReader.GetDevicePath(hDevice);
+
+    public RawInputListener(ConfigStore store)
     {
-        _config = config;
+        _store = store;
+        // Mapping bisa berubah SAAT berjalan (pairing/rename/hapus dari UI).
+        // Cache identitas per-hDevice -- termasuk entri "tidak ter-mapping"
+        // (null) -- harus dibuang, kalau tidak scanner yang BARU didaftarkan
+        // tetap dianggap asing sampai aplikasi di-restart.
+        _store.Changed += OnConfigChanged;
         _window = new RawInputWindow();
         _window.RawInputReceived += OnRawInput;
 
@@ -137,13 +148,15 @@ public sealed class RawInputListener : IDisposable
     private void HandleKeyboardInput(IntPtr hDevice, NativeMethods.RAWKEYBOARD kb)
     {
         var identity = ResolveIdentity(hDevice);
+        var isKeyUp = kb.Message == NativeMethods.WM_KEYUP || kb.Message == NativeMethods.WM_SYSKEYUP;
+
         if (identity is null)
         {
-            UnmappedDeviceKeystroke?.Invoke(hDevice);
+            // Hanya key-DOWN yang dilaporkan (key-up menggandakan hitungan
+            // dan merusak deteksi kecepatan di ScanBurstDetector).
+            if (!isKeyUp) UnmappedKeyDown?.Invoke(hDevice, DateTime.UtcNow);
             return; // bukan scanner yang di-assign -- diabaikan total
         }
-
-        var isKeyUp = kb.Message == NativeMethods.WM_KEYUP || kb.Message == NativeMethods.WM_SYSKEYUP;
 
         // Lacak state Shift PER DEVICE (bukan global) -- penting supaya
         // scan bersamaan dari device lain tidak saling mempengaruhi.
@@ -219,7 +232,7 @@ public sealed class RawInputListener : IDisposable
     }
 
     private int? ExpectedTokenLengthForScanner(ScannerEntry identity)
-        => identity.ExpectedTokenLength ?? _config.DefaultExpectedTokenLength;
+        => identity.ExpectedTokenLength ?? _store.Current.DefaultExpectedTokenLength;
 
     /// <summary>
     /// Satu titik pemancar ScanCompleted, dipakai baik oleh flush berbasis
@@ -256,7 +269,7 @@ public sealed class RawInputListener : IDisposable
         var path = RawDeviceInfoReader.GetDevicePath(hDevice);
         var entry = path is null
             ? null
-            : _config.Scanners.FirstOrDefault(s =>
+            : _store.Current.Scanners.FirstOrDefault(s =>
                 string.Equals(s.DevicePath, path, StringComparison.OrdinalIgnoreCase));
 
         _deviceIdentityCache[hDevice] = entry; // cache walau null, supaya tidak syscall berulang
@@ -368,8 +381,11 @@ public sealed class RawInputListener : IDisposable
         }
     }
 
+    private void OnConfigChanged(ScannerMapConfig _) => _deviceIdentityCache.Clear();
+
     public void Dispose()
     {
+        _store.Changed -= OnConfigChanged;
         _completionTimer.Dispose();
         _window.Dispose();
     }

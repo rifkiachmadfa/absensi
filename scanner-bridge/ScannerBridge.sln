@@ -1,0 +1,42 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{D1FE5D42-1EE8-4277-9D65-82AA79BABCA7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScannerBridge.Core", "src\ScannerBridge.Core\ScannerBridge.Core.csproj", "{C1A1B79A-60F4-4190-B5E7-44B17E397FF2}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB96FE1-A665-44C6-B003-FB0ED3DDD4EE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScannerBridge.Tests", "tests\ScannerBridge.Tests\ScannerBridge.Tests.csproj", "{F58707EB-285D-4843-ADE4-D3F685FD5515}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ScannerBridge.App", "src\ScannerBridge.App\ScannerBridge.App.csproj", "{B9D9382F-CA66-4218-8F35-4122820ACC4A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+		{B9D9382F-CA66-4218-8F35-4122820ACC4A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9D9382F-CA66-4218-8F35-4122820ACC4A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9D9382F-CA66-4218-8F35-4122820ACC4A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9D9382F-CA66-4218-8F35-4122820ACC4A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C1A1B79A-60F4-4190-B5E7-44B17E397FF2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1A1B79A-60F4-4190-B5E7-44B17E397FF2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1A1B79A-60F4-4190-B5E7-44B17E397FF2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1A1B79A-60F4-4190-B5E7-44B17E397FF2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F58707EB-285D-4843-ADE4-D3F685FD5515}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F58707EB-285D-4843-ADE4-D3F685FD5515}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F58707EB-285D-4843-ADE4-D3F685FD5515}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F58707EB-285D-4843-ADE4-D3F685FD5515}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{C1A1B79A-60F4-4190-B5E7-44B17E397FF2} = {D1FE5D42-1EE8-4277-9D65-82AA79BABCA7}
+		{F58707EB-285D-4843-ADE4-D3F685FD5515} = {0AB96FE1-A665-44C6-B003-FB0ED3DDD4EE}
+	EndGlobalSection
+EndGlobal

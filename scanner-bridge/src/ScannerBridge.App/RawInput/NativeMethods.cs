@@ -152,4 +152,16 @@ internal static class NativeMethods
     public const int WM_DEVICECHANGE = 0x0219;
     public const int DBT_DEVICEARRIVAL = 0x8000;
     public const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+
+    // ---- Konsol (mode CLI pada aplikasi WinExe) ----
+
+    public const uint ATTACH_PARENT_PROCESS = 0xFFFFFFFF;
+
+    /// <summary>
+    /// Aplikasi sekarang bertipe WinExe (tanpa jendela konsol saat diklik
+    /// ganda). Untuk mode CLI (--discover dst.) kita menempel ke konsol
+    /// pemanggil (cmd/PowerShell) supaya output tetap tampil.
+    /// </summary>
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(uint dwProcessId);
 }

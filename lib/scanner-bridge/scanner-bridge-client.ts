@@ -22,7 +22,10 @@ import {
 
 export type ScannerBridgeStatus = "connecting" | "connected" | "disconnected";
 
-export type ScannerBridgeScannerInfo = { id: string; name: string };
+// `online` dikirim bridge versi aplikasi (UI) -- false = scanner terdaftar tapi
+// sedang mati/terputus. Opsional supaya bridge lama (tanpa field ini) tetap
+// kompatibel: undefined diperlakukan sebagai "siap".
+export type ScannerBridgeScannerInfo = { id: string; name: string; online?: boolean };
 
 type ScannerBridgeEvents = {
   onStatusChange: (status: ScannerBridgeStatus) => void;

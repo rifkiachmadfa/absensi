@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ScannerBridge.App: aplikasi Windows (tray + jendela UI) untuk
+    menghubungkan scanner meja ke halaman web absensi.
+
+    HANYA bisa dibuild dan dijalankan di Windows 10 (19041) atau lebih baru:
+      - Raw Input API (user32) untuk membedakan tiap scanner fisik,
+      - WinForms untuk UI,
+      - WinRT Windows.Devices.Bluetooth / Enumeration untuk deteksi dan
+        pairing Bluetooth. TFM net8.0-windows10.0.19041.0 hanya membuka
+        proyeksi WinRT dari .NET SDK; tidak ada paket NuGet tambahan.
+
+    Build (Windows, .NET 8 SDK): lihat README.md di folder scanner-bridge.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ScannerBridge</RootNamespace>
+    <AssemblyName>scanner-bridge</AssemblyName>
+    <AssemblyTitle>Scanner Bridge SMK Yadika</AssemblyTitle>
+    <Version>2.0.0</Version>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScannerBridge.Core\ScannerBridge.Core.csproj" />
+  </ItemGroup>
+
+</Project>

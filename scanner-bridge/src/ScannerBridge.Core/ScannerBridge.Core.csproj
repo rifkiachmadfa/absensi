@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ScannerBridge.Core: semua logika yang TIDAK bergantung pada Windows:
+    konfigurasi, penyimpanan mapping scanner, server WebSocket loopback,
+    deteksi burst scan, dan logging. Dipisah dari ScannerBridge.App (WinForms
+    + Raw Input + Bluetooth WinRT) supaya bagian ini bisa dibuild & dites di
+    mana saja (lihat tests/ScannerBridge.Tests).
+
+    Tidak ada paket NuGet, hanya library bawaan .NET 8.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ScannerBridge</RootNamespace>
+    <AssemblyName>ScannerBridge.Core</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

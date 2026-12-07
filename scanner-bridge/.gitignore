@@ -1,0 +1,11 @@
+# Artefak build -- sebelumnya ikut ter-commit (485 file). Jangan lagi.
+bin/
+obj/
+publish/
+*.user
+publish/
+publish2/
+bin/
+obj/
+*.exe
+*.pdb

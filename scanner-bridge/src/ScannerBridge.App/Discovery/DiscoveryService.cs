@@ -1,13 +1,7 @@
+using ScannerBridge.Models;
 using ScannerBridge.RawInput;
 
 namespace ScannerBridge.Discovery;
-
-public sealed record DiscoveredDevice(
-    string DevicePath,
-    string VendorId,   // hex, mis. "1A86"
-    string ProductId,  // hex, mis. "E026"
-    uint RawInputType  // 1 = keyboard, 2 = mouse, 3 = HID lain
-);
 
 /// <summary>
 /// Implementasi PHASE 2/5 spesifikasi: "buat utility untuk melakukan
