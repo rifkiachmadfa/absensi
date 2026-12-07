@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/laporan-harian",
-      "schedule": "0 5 * * *"
+      "schedule": "0 9 * * *"
     },
     {
       "path": "/api/cron/blast-belum-absen",
