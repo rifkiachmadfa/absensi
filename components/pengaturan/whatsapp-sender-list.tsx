@@ -136,6 +136,8 @@ function SenderRow({ sender }: { sender: WhatsAppSenderSummary }) {
       setPendingAction(null);
       if (result.error) {
         toast.error(result.error);
+      } else if (result.notice) {
+        toast.warning(result.notice);
       } else {
         toast.success(`Nomor ${sender.label} berhasil diputuskan.`);
       }

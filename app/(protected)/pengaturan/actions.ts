@@ -268,11 +268,12 @@ export async function refreshSenderStatusAction(
  */
 export async function disconnectSenderAction(
   senderId: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; notice?: string }> {
   const actor = await requireRole(["SUPERADMIN"]);
 
+  let notice: string | undefined;
   try {
-    await disconnectSender(senderId, actor);
+    ({ notice } = await disconnectSender(senderId, actor));
   } catch (error) {
     if (error instanceof PengaturanServiceError) {
       return { error: error.message };
@@ -282,7 +283,7 @@ export async function disconnectSenderAction(
   }
 
   revalidatePath("/pengaturan");
-  return {};
+  return { notice };
 }
 
 /**

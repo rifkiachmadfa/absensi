@@ -551,7 +551,7 @@ function toSenderSummary(sender: {
 export async function disconnectSender(
   senderId: string,
   actor: SessionUser
-): Promise<WhatsAppSenderSummary> {
+): Promise<{ sender: WhatsAppSenderSummary; notice?: string }> {
   const sender = await prisma.whatsAppSender.findUnique({ where: { id: senderId } });
   if (!sender) {
     throw new PengaturanServiceError("Nomor pengirim tidak ditemukan.");
@@ -561,8 +561,32 @@ export async function disconnectSender(
   }
 
   const result = await fonnteClient.disconnectDevice({ deviceToken: sender.fonteToken });
+
+  // Tujuan tombol "Putuskan" adalah status akhir DISCONNECTED. Kalau Fonnte
+  // bilang device sudah putus, atau tidak lagi mengenal token-nya (device
+  // dihapus/token di-regenerate di dashboard Fonnte), mengirim pesan lewat
+  // device ini memang sudah mustahil -- jadi status lokal disinkronkan,
+  // bukan dibiarkan "CONNECTED" selamanya dengan tombol yang terus gagal.
+  // Kegagalan lain (timeout, jaringan, error Fonnte) tetap ditolak supaya
+  // status lokal tidak berbohong.
+  let auditNote = "";
+  let notice: string | undefined;
   if (!result.ok) {
-    throw new PengaturanServiceError(`Gagal memutuskan nomor di Fonnte: ${result.reason}`);
+    if (result.kind === "OTHER") {
+      console.error(
+        `[pengaturan-service] Gagal disconnect sender ${sender.id}: ${result.reason}`
+      );
+      throw new PengaturanServiceError(`Gagal memutuskan nomor di Fonnte: ${result.reason}`);
+    }
+
+    if (result.kind === "ALREADY_DISCONNECTED") {
+      auditNote = " (Fonnte: device sudah terputus, status disinkronkan)";
+      notice = "Nomor ini ternyata sudah terputus di Fonnte. Status di aplikasi sudah disinkronkan.";
+    } else {
+      auditNote = " (Fonnte: token device tidak valid, status disinkronkan)";
+      notice =
+        "Token device ini sudah tidak dikenali Fonnte (device kemungkinan dihapus atau token-nya diperbarui di dashboard Fonnte). Status di aplikasi sudah ditandai terputus. Hapus nomor ini lalu tambahkan lagi untuk menyambungkan ulang.";
+    }
   }
 
   const updated = await prisma.whatsAppSender.update({
@@ -577,11 +601,11 @@ export async function disconnectSender(
       action: "UPDATE",
       entity: "WhatsAppSender",
       entityId: sender.id,
-      description: `Memutuskan nomor pengirim WhatsApp: ${sender.label} (${sender.phoneNumber})`,
+      description: `Memutuskan nomor pengirim WhatsApp: ${sender.label} (${sender.phoneNumber})${auditNote}`,
     },
   });
 
-  return updated;
+  return { sender: updated, notice };
 }
 
 /**

@@ -221,7 +221,26 @@ export async function getDeviceStatus(params: {
   }
 }
 
-export type DisconnectDeviceResult = { ok: true } | { ok: false; reason: string };
+// Penyebab gagal disconnect, dipakai caller untuk memutuskan apakah status
+// lokal aman disinkronkan:
+// - ALREADY_DISCONNECTED : device memang sudah putus di Fonnte
+// - INVALID_TOKEN        : Fonnte tidak mengenal device token ini lagi
+//                          (device dihapus/token di-regenerate di dashboard)
+// - OTHER                : timeout, jaringan, error lain -- JANGAN disinkronkan
+export type DisconnectFailureKind = "ALREADY_DISCONNECTED" | "INVALID_TOKEN" | "OTHER";
+
+export type DisconnectDeviceResult =
+  | { ok: true }
+  | { ok: false; reason: string; kind: DisconnectFailureKind };
+
+// Fonnte tidak konsisten soal teks ("token invalid" vs "invalid token") dan
+// nama field (detail vs reason), jadi dicocokkan longgar & case-insensitive.
+export function classifyDisconnectFailure(reason: string): DisconnectFailureKind {
+  const text = reason.toLowerCase();
+  if (text.includes("already disconnect")) return "ALREADY_DISCONNECTED";
+  if (text.includes("token invalid") || text.includes("invalid token")) return "INVALID_TOKEN";
+  return "OTHER";
+}
 
 // Endpoint resmi Fonnte untuk disconnect (docs.fonnte.com/api-disconnect-device):
 // POST /disconnect, pakai device token, TIDAK butuh body apa pun. Device
@@ -252,12 +271,12 @@ export async function disconnectDevice(params: {
         (typeof json?.detail === "string" && json.detail) ||
         (typeof json?.reason === "string" && json.reason) ||
         "Fonnte gagal memutuskan device.";
-      return { ok: false, reason };
+      return { ok: false, reason, kind: classifyDisconnectFailure(reason) };
     }
 
     return { ok: true };
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Unknown error";
-    return { ok: false, reason: `Request ke Fonnte gagal: ${reason}` };
+    return { ok: false, reason: `Request ke Fonnte gagal: ${reason}`, kind: "OTHER" };
   }
 }
