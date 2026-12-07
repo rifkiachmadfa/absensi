@@ -28,7 +28,7 @@ const TIMEZONE = "Asia/Jakarta";
 // maupun CHECK_OUT), menandakan pesan ini otomatis dari sistem -- bukan
 // diketik manual oleh guru/admin -- supaya orang tua/wali tidak membalas
 // pesan ini mengharapkan respons manusia.
-const AUTO_MESSAGE_NOTE = "Pesan ini dikirim otomatis oleh sistem absensi sekolah.";
+export const AUTO_MESSAGE_NOTE = "Pesan ini dikirim otomatis oleh sistem absensi sekolah.";
 
 export type NotifyAttendanceParams =
   | {

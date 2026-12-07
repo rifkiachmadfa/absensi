@@ -1,0 +1,488 @@
+diff --git a/app/(protected)/pengaturan/page.tsx b/app/(protected)/pengaturan/page.tsx
+index ee3abf1..e7d5ead 100644
+--- a/app/(protected)/pengaturan/page.tsx
++++ b/app/(protected)/pengaturan/page.tsx
+@@ -133,7 +133,7 @@ export default async function PengaturanPage() {
+                 Tanggal di luar Sabtu/Minggu yang ditandai libur di sini
+                 tidak akan dihitung sebagai hari sekolah — guru tidak bisa
+                 melakukan absensi, dan tanggal tersebut tidak masuk hitungan
+-                laporan maupun auto-ALPHA.
++                laporan maupun laporan harian WhatsApp.
+               </p>
+             </div>
+             <HolidayForm />
+diff --git a/app/api/cron/auto-alpha/route.ts b/app/api/cron/auto-alpha/route.ts
+deleted file mode 100644
+index e9c8829..0000000
+--- a/app/api/cron/auto-alpha/route.ts
++++ /dev/null
+@@ -1,40 +0,0 @@
+-// app/api/cron/auto-alpha/route.ts
+-import { NextRequest, NextResponse } from "next/server";
+-import { AttendanceService, getTodayDateOnly } from "@/lib/services/attendance-service";
+-
+-// Dipanggil oleh Vercel Cron (lihat vercel.json, jadwal "0 5 * * *" UTC =
+-// 12:00 Asia/Jakarta, SETIAP HARI termasuk Sabtu/Minggu -- Vercel Cron tidak
+-// mendukung jadwal "Senin-Jumat saja" tanpa cron expression day-of-week yang
+-// rawan salah baca timezone, jadi cron ini SENGAJA tetap jalan tiap hari dan
+-// mengandalkan guard isNonSchoolDay() (akhir pekan ATAU hari libur yang
+-// diatur admin di /pengaturan) di dalam
+-// AttendanceService.markUnrecordedAsAlpha() untuk no-op di hari non-sekolah --
+-// lihat komentar di sana. Section 11: siswa yang sampai batas waktu ini
+-// belum absen otomatis diberi status ALPHA, TAPI HANYA di hari sekolah.
+-// BUKAN endpoint untuk dipanggil dari UI -- tidak memakai sesi guru/admin,
+-// hanya CRON_SECRET.
+-//
+-// Diamankan dengan header "Authorization: Bearer <CRON_SECRET>" yang otomatis
+-// dikirim Vercel Cron ketika env var CRON_SECRET diset di project settings
+-// (https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs).
+-// Tanpa CRON_SECRET yang cocok, endpoint ini menolak request -- termasuk
+-// menolak semua request kalau env var belum diset sama sekali, supaya tidak
+-// pernah berjalan tanpa sengaja tanpa proteksi.
+-export async function GET(req: NextRequest) {
+-  const secret = process.env.CRON_SECRET;
+-  const authHeader = req.headers.get("authorization");
+-
+-  if (!secret || authHeader !== `Bearer ${secret}`) {
+-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+-  }
+-
+-  try {
+-    const result = await AttendanceService.markUnrecordedAsAlpha({
+-      date: getTodayDateOnly(),
+-    });
+-    return NextResponse.json({ ok: true, ...result });
+-  } catch (err) {
+-    console.error("Auto-ALPHA cron error:", err);
+-    return NextResponse.json({ message: "Terjadi kesalahan pada server." }, { status: 500 });
+-  }
+-}
+\ No newline at end of file
+diff --git a/app/api/cron/laporan-harian/route.ts b/app/api/cron/laporan-harian/route.ts
+new file mode 100644
+index 0000000..065feb9
+--- /dev/null
++++ b/app/api/cron/laporan-harian/route.ts
+@@ -0,0 +1,29 @@
++// app/api/cron/laporan-harian/route.ts
++import { NextRequest, NextResponse } from "next/server";
++import { getTodayDateOnly } from "@/lib/services/attendance-service";
++import { runDailyReport } from "@/lib/services/daily-report-service";
++
++// Vercel Cron (vercel.json): "0 5 * * *" UTC = 12:00 Asia/Jakarta, setiap
++// hari. Hari non-sekolah di-skip di dalam runDailyReport().
++// Diamankan dengan Authorization: Bearer <CRON_SECRET>. Rerun manual
++// (lewati guard "sudah terkirim"): ?force=1 dengan header yang sama.
++export const dynamic = "force-dynamic";
++
++export async function GET(req: NextRequest) {
++  const secret = process.env.CRON_SECRET;
++  const authHeader = req.headers.get("authorization");
++
++  if (!secret || authHeader !== `Bearer ${secret}`) {
++    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
++  }
++
++  const force = req.nextUrl.searchParams.get("force") === "1";
++
++  try {
++    const result = await runDailyReport({ date: getTodayDateOnly(), force });
++    return NextResponse.json(result);
++  } catch (err) {
++    console.error("Laporan harian cron error:", err);
++    return NextResponse.json({ message: "Terjadi kesalahan pada server." }, { status: 500 });
++  }
++}
+diff --git a/docs/whatsapp-blast.md b/docs/whatsapp-blast.md
+index b812591..a24eb77 100644
+--- a/docs/whatsapp-blast.md
++++ b/docs/whatsapp-blast.md
+@@ -2036,7 +2036,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
+ | Env var | Isi |
+ | --- | --- |
+ | `FONNTE_ABSENCE_GROUP_ID` | ID grup WhatsApp tujuan, format `120363xxxxxxxxxx@g.us` |
+-| `CRON_SECRET` | Sudah ada (dipakai juga oleh auto-ALPHA) |
++| `CRON_SECRET` | Sudah ada (dipakai juga oleh cron laporan harian) |
+ 
+ * ID grup didapat dari Fonnte: panggil *update group list* (`/fetch-group`) **sekali** (jangan berulang — risiko banned), lalu *get group list* (`/get-whatsapp-group`). Nomor pengirim aktif harus sudah **anggota grup** tersebut.
+ * Nilai divalidasi dengan regex `^\d+(-\d+)?@g\.us$`. Jika kosong/salah format → blast di-skip dan dicatat di server log (mencegah daftar nama terkirim ke nomor pribadi yang salah).
+@@ -2044,7 +2044,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
+ 
+ ## 46.3 Keamanan & Keandalan
+ 
+-* Endpoint `GET /api/cron/blast-belum-absen` dijaga `Authorization: Bearer <CRON_SECRET>` (pola sama dengan `auto-alpha`); `/api/cron` sudah dikecualikan dari middleware login.
++* Endpoint `GET /api/cron/blast-belum-absen` dijaga `Authorization: Bearer <CRON_SECRET>` (pola sama dengan `laporan-harian`); `/api/cron` sudah dikecualikan dari middleware login.
+ * Pengiriman **sekuensial** dengan jeda acak 2–4 detik antar pesan (tanpa `Promise.all()`); `maxDuration = 120`.
+ * Tanpa retry otomatis. Berhenti jika `NO_ACTIVE_SENDER`, atau gagal **3 kali berturut-turut**.
+ * Guard duplikasi event Vercel Cron: penanda `AuditLog` (`entity = "AbsenceBlast"`, `entityId = YYYY-MM-DD`, `action = CREATE`) ditulis sebelum kirim. Bukan lock atomik.
+@@ -2055,7 +2055,7 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
+ 
+ * Plan **Hobby**: cron hanya presisi per-jam — job `0 0 * * *` bisa berjalan kapan saja antara 07:00–07:59 WIB. Untuk tepat 07:00 dibutuhkan plan **Pro**.
+ * Siswa yang datang antara 07:00 dan `lateAfter` (default 07:15) masih berstatus HADIR bila scan, tetapi pada pukul 07:00 mereka belum punya record sehingga ikut terdaftar "belum absen". Ini konsekuensi jam blast tetap 07:00.
+-* Auto-ALPHA berjalan 12:00 WIB, jadi blast 07:00 selalu membaca kondisi sebelum siswa ditandai ALPHA otomatis.
++* Cron auto-ALPHA sudah **dihapus**. Siswa yang tidak scan tetap tanpa record sampai admin/wali kelas menetapkan statusnya.
+ 
+ ## 46.5 File
+ 
+@@ -2067,3 +2067,11 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
+ | `app/api/cron/blast-belum-absen/route.ts` | **BARU** — endpoint cron |
+ | `lib/constants/audit-log.ts` | + label entity `AbsenceBlast` |
+ | `vercel.json` | + jadwal cron `0 0 * * *` |
++
++## 46.6 Laporan Harian Siswa Tidak Hadir (menggantikan auto-ALPHA)
++
++* Endpoint `GET /api/cron/laporan-harian` (`vercel.json`: `0 5 * * *` = 12:00 WIB), dijaga `CRON_SECRET`; `?force=1` untuk kirim ulang manual.
++* Satu pesan ke grup (`FONNTE_REPORT_GROUP_ID`, fallback `FONNTE_ABSENCE_GROUP_ID`) berisi tanggal dan semua kelas aktif; kelas tanpa siswa tidak hadir ditulis `Hadir Semua`.
++* Kode alasan: `(i)` izin, `(s)` sakit, `(d)` dispensasi, `(a)` alpha, `(b)` belum ada keterangan/belum absen. HADIR dan TERLAMBAT tidak ditampilkan.
++* Hari non-sekolah di-skip. Guard duplikasi lewat `AuditLog` (`entity = "DailyAbsenceReport"`).
++* File: `lib/services/daily-report-service.ts`, `app/api/cron/laporan-harian/route.ts`, `AttendanceService.getAbsenteesByClass()`.
+diff --git a/lib/constants/audit-log.ts b/lib/constants/audit-log.ts
+index 01ae8e1..a4a6dc3 100644
+--- a/lib/constants/audit-log.ts
++++ b/lib/constants/audit-log.ts
+@@ -31,4 +31,5 @@ export const ENTITY_LABEL: Record<string, string> = {
+   Attendance: "Absensi",
+   User: "Pengguna",
+   AbsenceBlast: "Blast Belum Absen",
++  DailyAbsenceReport: "Laporan Absensi Harian",
+ };
+\ No newline at end of file
+diff --git a/lib/services/attendance-service.ts b/lib/services/attendance-service.ts
+index 29c4d25..c84586c 100644
+--- a/lib/services/attendance-service.ts
++++ b/lib/services/attendance-service.ts
+@@ -161,6 +161,11 @@ export type UnrecordedClass = {
+   studentNames: string[]; // sudah terurut A-Z
+ };
+ 
++export type AbsenteeClass = {
++  className: string;
++  absentees: { name: string; status: AttendanceStatus | "BELUM_ABSEN" }[];
++};
++
+ export type ClassBreakdown = {
+   classId: string;
+   className: string;
+@@ -226,7 +231,7 @@ export function getTodayDateOnly(): Date {
+ // Sekolah hanya masuk Senin-Jumat (lihat SCHOOL_DAYS di pengaturan-service.ts
+ // & DAY_NAMES-nya). Satu-satunya definisi "akhir pekan" untuk seluruh sistem
+ // -- dipakai checkIn()/checkOut()/identify() untuk menolak absensi di
+-// Sabtu/Minggu, oleh cron auto-alpha untuk skip, dan oleh dashboard
++// Sabtu/Minggu, dan oleh dashboard
+ // (/dashboard & /) untuk menampilkan status "libur" alih-alih angka
+ // perhitungan hari itu. JANGAN buat helper akhir-pekan duplikat di tempat
+ // lain -- report-service.ts mengimpor helper ini juga.
+@@ -253,7 +258,7 @@ export async function isHoliday(date: Date): Promise<boolean> {
+ // Satu-satunya definisi "bukan hari sekolah" untuk seluruh sistem: akhir
+ // pekan ATAU hari libur yang diatur admin di /pengaturan. Dipakai
+ // checkIn()/checkOut()/identify() untuk menolak absensi, oleh
+-// markUnrecordedAsAlpha() untuk skip auto-ALPHA, dan report-service.ts
++// report-service.ts
+ // (lewat getHolidayDateSet + isWeekendDate) untuk perhitungan schoolDays.
+ // JANGAN buat helper "hari sekolah" duplikat di tempat lain.
+ export async function isNonSchoolDay(date: Date): Promise<boolean> {
+@@ -360,7 +365,6 @@ function toSummary(student: {
+ // - Perubahan status oleh admin/wali kelas -> setManualStatus()
+ //   (koreksi status yang SUDAH tercatat, atau set SAKIT/IZIN/DISPENSASI/ALPHA
+ //   untuk siswa yang masih BELUM_ABSEN, dari tabel /absensi)
+-// - Auto-ALPHA batas akhir absensi -> markUnrecordedAsAlpha()
+ //   (dipanggil oleh cron job harian, Section 11: siswa yang sampai batas
+ //   waktu tertentu belum absen otomatis diberi status ALPHA)
+ // - Rekap harian, statistik per kelas & aktivitas terbaru untuk
+@@ -1167,93 +1171,45 @@ export class AttendanceService {
+   }
+ 
+   /**
+-   * Auto-ALPHA batas akhir absensi (Section 11): siswa aktif yang SAMPAI SAAT
+-   * INI belum punya record absensi pada `date` otomatis diberi status ALPHA.
+-   * Dipanggil oleh cron job harian (lihat /api/cron/auto-alpha), BUKAN oleh
+-   * UI guru/admin secara langsung.
+-   *
+-   * PENTING: siswa yang tidak scan BUKAN otomatis ALPHA sejak awal hari --
+-   * mereka tetap BELUM_ABSEN sampai method ini dijalankan setelah batas waktu
+-   * terlewati (mis. jam 12:00). Sebelum itu, admin/wali kelas tetap bisa
+-   * menandai siswa SAKIT/IZIN/DISPENSASI lewat setManualStatus() seperti biasa
+-   * -- method ini hanya menyentuh siswa yang MASIH BELUM_ABSEN saat dipanggil.
+-   *
+-   * `recordedById`/`userId` sengaja null (bukan user manapun) supaya di
+-   * laporan/audit log jelas terlihat ini perubahan OTOMATIS oleh sistem,
+-   * bukan input seorang guru/admin.
++   * Laporan harian untuk cron "laporan-harian": SEMUA kelas aktif beserta
++   * siswa yang TIDAK HADIR saja (status SAKIT/IZIN/DISPENSASI/ALPHA, atau
++   * belum punya record sama sekali). HADIR & TERLAMBAT dianggap hadir.
++   * Kelas tanpa siswa tidak hadir tetap dikembalikan (absentees kosong) agar
++   * bisa ditulis "Hadir Semua". Tanpa cache (job terjadwal harus data terkini).
+    */
+-  static async markUnrecordedAsAlpha(params: {
+-    date: Date;
+-  }): Promise<{ marked: number; alreadyRecorded: number; totalActive: number; skippedWeekend: boolean }> {
++  static async getAbsenteesByClass(params: { date: Date }): Promise<AbsenteeClass[]> {
+     const { date } = params;
+ 
+-    // Sabtu/Minggu ATAU hari libur bukan hari sekolah -- jangan pernah
+-    // menandai siapapun ALPHA di hari libur (Section 11: BELUM_ABSEN !=
+-    // ALPHA, dan hari libur bukan hari sekolah sama sekali, jadi tidak
+-    // relevan menghitung siapapun "belum absen"). Guard ini yang membuat
+-    // cron job (vercel.json, berjalan SETIAP hari) aman dijalankan tanpa
+-    // perlu jadwal cron terpisah untuk Senin-Jumat saja.
+-    if (await isNonSchoolDay(date)) {
+-      return { marked: 0, alreadyRecorded: 0, totalActive: 0, skippedWeekend: true };
+-    }
+-
+-    const students = await prisma.student.findMany({
+-      where: { status: StudentStatus.ACTIVE },
+-      select: { id: true, name: true, class: { select: { name: true } } },
+-    });
+-    const studentIds = students.map((s) => s.id);
+-
+-    const existing = await prisma.attendance.findMany({
+-      where: { date, studentId: { in: studentIds } },
+-      select: { studentId: true },
++    const classes = await prisma.class.findMany({
++      where: { status: ClassStatus.ACTIVE },
++      select: {
++        name: true,
++        students: {
++          where: { status: StudentStatus.ACTIVE },
++          select: { id: true, name: true },
++          orderBy: { name: "asc" },
++        },
++      },
++      orderBy: { name: "asc" },
+     });
+-    const alreadyRecordedIds = new Set(existing.map((a) => a.studentId));
+-
+-    const toMark = students.filter((s) => !alreadyRecordedIds.has(s.id));
+-    const serverTime = new Date();
+-    let marked = 0;
+-
+-    for (const student of toMark) {
+-      try {
+-        await prisma.$transaction(async (tx) => {
+-          const created = await tx.attendance.create({
+-            data: {
+-              studentId: student.id,
+-              date,
+-              checkInAt: serverTime,
+-              status: AttendanceStatus.ALPHA,
+-              method: AttendanceMethod.MANUAL,
+-              recordedById: null,
+-            },
+-          });
+-
+-          await tx.auditLog.create({
+-            data: {
+-              userId: null,
+-              action: AuditAction.STATUS_CHANGE,
+-              entity: "Attendance",
+-              entityId: created.id,
+-              description: `Set status ${student.name} (${student.class.name}): BELUM_ABSEN -> ALPHA (otomatis oleh sistem, batas absensi terlewati)`,
+-            },
+-          });
+-        });
+-        marked += 1;
+-      } catch (err) {
+-        // Race condition: siswa sempat discan tepat saat job auto-ALPHA
+-        // berjalan -> lewati, jangan timpa record yang baru saja tersimpan.
+-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+-          continue;
+-        }
+-        throw err;
+-      }
+-    }
+ 
+-    return {
+-      marked,
+-      alreadyRecorded: alreadyRecordedIds.size,
+-      totalActive: students.length,
+-      skippedWeekend: false,
+-    };
++    const studentIds = classes.flatMap((k) => k.students.map((s) => s.id));
++    const records = studentIds.length
++      ? await prisma.attendance.findMany({
++          where: { date, studentId: { in: studentIds } },
++          select: { studentId: true, status: true },
++        })
++      : [];
++    const statusByStudent = new Map(records.map((r) => [r.studentId, r.status]));
++
++    return classes.map((kelas) => ({
++      className: kelas.name,
++      absentees: kelas.students.flatMap((s) => {
++        const status = statusByStudent.get(s.id);
++        if (status === AttendanceStatus.HADIR || status === AttendanceStatus.TERLAMBAT) return [];
++        return [{ name: s.name, status: status ?? ("BELUM_ABSEN" as const) }];
++      }),
++    }));
+   }
+ 
+   /**
+diff --git a/lib/services/daily-report-service.ts b/lib/services/daily-report-service.ts
+new file mode 100644
+index 0000000..51701dd
+--- /dev/null
++++ b/lib/services/daily-report-service.ts
+@@ -0,0 +1,109 @@
++// lib/services/daily-report-service.ts
++import "server-only";
++import { prisma } from "@/lib/prisma";
++import { AuditAction } from "@/app/generated/prisma/client";
++import {
++  AttendanceService,
++  isNonSchoolDay,
++  type AbsenteeClass,
++} from "@/lib/services/attendance-service";
++import { AUTO_MESSAGE_NOTE, sendGroupMessage } from "@/lib/services/whatsapp-service";
++
++// Laporan harian "siswa tidak hadir" ke SATU grup WhatsApp (1 pesan berisi
++// semua kelas). Dipanggil HANYA oleh cron (app/api/cron/laporan-harian).
++// Menggantikan cron auto-ALPHA: siswa yang tidak scan TIDAK diubah otomatis
++// jadi ALPHA, hanya dilaporkan apa adanya.
++
++const AUDIT_ENTITY = "DailyAbsenceReport";
++const GROUP_ID_PATTERN = /^\d+(-\d+)?@g\.us$/;
++
++export type DailyReportResult =
++  | { ok: true; skipped: "NON_SCHOOL_DAY" | "GROUP_NOT_CONFIGURED" | "ALREADY_SENT" }
++  | { ok: true; skipped: null; sent: boolean; reason?: string };
++
++// Kode alasan singkat: (i) izin, (s) sakit, (d) dispensasi, (a) alpha,
++// (b) belum ada keterangan / belum absen.
++const REASON_CODE: Record<string, string> = {
++  IZIN: "i",
++  SAKIT: "s",
++  DISPENSASI: "d",
++  ALPHA: "a",
++  BELUM_ABSEN: "b",
++};
++
++function formatDateLabel(date: Date): string {
++  return new Intl.DateTimeFormat("id-ID", {
++    timeZone: "UTC", // date-only midnight UTC = tanggal kalender Jakarta
++    weekday: "long",
++    day: "numeric",
++    month: "long",
++    year: "numeric",
++  }).format(date);
++}
++
++export function buildDailyReportMessage(dateLabel: string, classes: AbsenteeClass[]): string {
++  const lines = [`*Laporan Absensi Harian*`, dateLabel, ""];
++  for (const kelas of classes) {
++    lines.push(kelas.className);
++    if (kelas.absentees.length === 0) {
++      lines.push("Hadir Semua");
++    } else {
++      for (const s of kelas.absentees) {
++        lines.push(`- ${s.name} (${REASON_CODE[s.status] ?? "?"})`);
++      }
++    }
++  }
++  lines.push(
++    "",
++    "Ket: i=izin, s=sakit, d=dispensasi, a=alpha, b=belum ada keterangan",
++    "",
++    AUTO_MESSAGE_NOTE
++  );
++  return lines.join("\n");
++}
++
++async function writeAudit(entityId: string, description: string) {
++  try {
++    await prisma.auditLog.create({
++      data: { userId: null, action: AuditAction.CREATE, entity: AUDIT_ENTITY, entityId, description },
++    });
++  } catch (error) {
++    console.error("[DailyReport] Gagal menulis audit log:", error);
++  }
++}
++
++export async function runDailyReport(params: {
++  date: Date;
++  force?: boolean;
++}): Promise<DailyReportResult> {
++  const { date, force = false } = params;
++  const dateKey = date.toISOString().slice(0, 10);
++
++  if (await isNonSchoolDay(date)) return { ok: true, skipped: "NON_SCHOOL_DAY" };
++
++  const groupId = (process.env.FONNTE_REPORT_GROUP_ID ?? process.env.FONNTE_ABSENCE_GROUP_ID)?.trim();
++  if (!groupId || !GROUP_ID_PATTERN.test(groupId)) {
++    console.warn("[DailyReport] Skip: FONNTE_ABSENCE_GROUP_ID belum diset atau formatnya salah.");
++    return { ok: true, skipped: "GROUP_NOT_CONFIGURED" };
++  }
++
++  if (!force) {
++    const already = await prisma.auditLog.findFirst({
++      where: { entity: AUDIT_ENTITY, entityId: dateKey },
++      select: { id: true },
++    });
++    if (already) return { ok: true, skipped: "ALREADY_SENT" };
++  }
++
++  const classes = await AttendanceService.getAbsenteesByClass({ date });
++  const message = buildDailyReportMessage(formatDateLabel(date), classes);
++
++  const result = await sendGroupMessage({ groupId, message });
++  if (!result.ok) {
++    console.error(`[DailyReport] Gagal kirim: ${result.reason}`);
++    return { ok: true, skipped: null, sent: false, reason: result.code };
++  }
++
++  await writeAudit(dateKey, `Laporan absensi harian terkirim ke grup: ${classes.length} kelas`);
++  return { ok: true, skipped: null, sent: true };
++}
+diff --git a/lib/services/pengaturan-service.ts b/lib/services/pengaturan-service.ts
+index 5024856..7712189 100644
+--- a/lib/services/pengaturan-service.ts
++++ b/lib/services/pengaturan-service.ts
+@@ -208,7 +208,7 @@ export async function updateDefaultSchedule(
+ // ============================================================
+ // Hari Libur — khusus SUPERADMIN (Section 11 project spec: hari libur
+ // non-akhir-pekan tidak boleh dihitung sebagai hari sekolah, baik untuk
+-// checkIn/checkOut/identify, auto-ALPHA, maupun perhitungan schoolDays di
++// checkIn/checkOut/identify, laporan harian, maupun perhitungan schoolDays di
+ // laporan -- lihat isNonSchoolDay()/getHolidayDateSet() di
+ // attendance-service.ts).
+ // ============================================================
+diff --git a/lib/services/whatsapp-service.ts b/lib/services/whatsapp-service.ts
+index 5808e40..5ddb1cf 100644
+--- a/lib/services/whatsapp-service.ts
++++ b/lib/services/whatsapp-service.ts
+@@ -28,7 +28,7 @@ const TIMEZONE = "Asia/Jakarta";
+ // maupun CHECK_OUT), menandakan pesan ini otomatis dari sistem -- bukan
+ // diketik manual oleh guru/admin -- supaya orang tua/wali tidak membalas
+ // pesan ini mengharapkan respons manusia.
+-const AUTO_MESSAGE_NOTE = "Pesan ini dikirim otomatis oleh sistem absensi sekolah.";
++export const AUTO_MESSAGE_NOTE = "Pesan ini dikirim otomatis oleh sistem absensi sekolah.";
+ 
+ export type NotifyAttendanceParams =
+   | {
+diff --git a/middleware.ts b/middleware.ts
+index 87711c2..692e37c 100644
+--- a/middleware.ts
++++ b/middleware.ts
+@@ -8,8 +8,8 @@ import { updateSession } from "@/lib/supabase/middleware";
+ // lihat vercel.json), bukan browser dengan session -- jadi tidak pernah punya
+ // cookie login. Kalau tidak dikecualikan, middleware ini akan redirect ke
+ // /login SEBELUM request sampai ke handler-nya, sehingga pengecekan
+-// CRON_SECRET di app/api/cron/auto-alpha/route.ts tidak pernah tereksekusi
+-// dan job auto-ALPHA tidak akan pernah jalan. Proteksinya tetap ada, cuma
++// CRON_SECRET di app/api/cron/laporan-harian/route.ts tidak pernah tereksekusi
++// dan job laporan harian tidak akan pernah jalan. Proteksinya tetap ada, cuma
+ // bentuknya CRON_SECRET (dicek di dalam route handler), bukan session login.
+ //
+ // "/api/auth/session-repair" WAJIB ada di sini juga: route ini dipanggil oleh
+diff --git a/vercel.json b/vercel.json
+index 0d157f6..736fefa 100644
+--- a/vercel.json
++++ b/vercel.json
+@@ -1,7 +1,7 @@
+ {
+   "crons": [
+     {
+-      "path": "/api/cron/auto-alpha",
++      "path": "/api/cron/laporan-harian",
+       "schedule": "0 5 * * *"
+     },
+     {

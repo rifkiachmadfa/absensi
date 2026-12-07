@@ -7,7 +7,8 @@ import {
   isNonSchoolDay,
   type AbsenteeClass,
 } from "@/lib/services/attendance-service";
-import { sendGroupMessage } from "@/lib/services/whatsapp-service";
+import { AUTO_MESSAGE_NOTE, sendGroupMessage } from "@/lib/services/whatsapp-service";
+
 
 // Laporan harian "siswa tidak hadir" ke SATU grup WhatsApp (1 pesan berisi
 // semua kelas). Dipanggil HANYA oleh cron (app/api/cron/laporan-harian).
@@ -53,7 +54,12 @@ export function buildDailyReportMessage(dateLabel: string, classes: AbsenteeClas
       }
     }
   }
-  lines.push("", "Ket: i=izin, s=sakit, d=dispensasi, a=alpha, b=belum ada keterangan");
+  lines.push(
+    "",
+    "Ket: i=izin, s=sakit, d=dispensasi, a=alpha, b=belum ada keterangan",
+    "",
+    AUTO_MESSAGE_NOTE
+  );
   return lines.join("\n");
 }
 
