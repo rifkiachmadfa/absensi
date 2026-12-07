@@ -166,3 +166,73 @@ function formatJakartaTime(isoTime: string): string {
     hour12: false,
   }).format(new Date(isoTime));
 }
+
+// ============================================================
+// Blast grup "siswa belum absen" (docs/whatsapp-blast.md Section 46).
+// Beda dengan notifyAttendance() (event-driven, 1 pesan ke 1 orang tua):
+// ini dipanggil oleh job terjadwal (absence-blast-service.ts), target-nya
+// SATU grup WhatsApp, 1 pesan per kelas. Tetap tidak pernah throw.
+// ============================================================
+
+export type SendGroupMessageResult =
+  | { ok: true }
+  | { ok: false; code: "NO_ACTIVE_SENDER" | "SEND_FAILED"; reason: string };
+
+export async function sendGroupMessage(params: {
+  groupId: string; // format Fonnte: "120363xxxxxxxxxx@g.us"
+  message: string;
+}): Promise<SendGroupMessageResult> {
+  try {
+    const sender = await prisma.whatsAppSender.findFirst({
+      where: { isActive: true },
+      select: { fonteToken: true },
+    });
+    if (!sender) {
+      return {
+        ok: false,
+        code: "NO_ACTIVE_SENDER",
+        reason: "Tidak ada nomor pengirim WhatsApp yang aktif.",
+      };
+    }
+
+    const result = await sendMessage({
+      deviceToken: sender.fonteToken,
+      target: params.groupId,
+      message: params.message,
+    });
+    return result.ok ? { ok: true } : { ok: false, code: "SEND_FAILED", reason: result.reason };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Unknown error";
+    return { ok: false, code: "SEND_FAILED", reason };
+  }
+}
+
+export type UnrecordedClassMessageParams = {
+  className: string;
+  homeroomTeacherName: string | null;
+  totalSiswa: number;
+  studentNames: string[];
+  dateLabel: string; // mis. "Senin, 7 Desember 2026"
+  timeLabel: string; // HH:mm (Asia/Jakarta)
+};
+
+// Template hardcoded (sama seperti Section 14): satu pesan = satu kelas.
+export function buildUnrecordedClassMessage(p: UnrecordedClassMessageParams): string {
+  const lines = [
+    "*Daftar Siswa Belum Absen*",
+    `Kelas: *${p.className}*`,
+    `${p.dateLabel}, pukul ${p.timeLabel} WIB`,
+  ];
+  if (p.homeroomTeacherName) lines.push(`Wali kelas: ${p.homeroomTeacherName}`);
+
+  lines.push("", `${p.studentNames.length} dari ${p.totalSiswa} siswa belum absen:`);
+  p.studentNames.forEach((name, i) => lines.push(`${i + 1}. ${name}`));
+  lines.push(
+    "",
+    "Mohon wali kelas/guru piket menindaklanjuti.",
+    "",
+    `— ${SCHOOL_NAME}`,
+    AUTO_MESSAGE_NOTE
+  );
+  return lines.join("\n");
+}

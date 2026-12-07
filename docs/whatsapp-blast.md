@@ -2013,3 +2013,57 @@ Token (device token maupun `FONNTE_ACCOUNT_TOKEN`) **tidak boleh** dicatat di `d
 **SIAP DIIMPLEMENTASIKAN** (termasuk §45 — adendum multi-sender)
 
 **Source of Truth: `docs/whatsapp-blast.md`**
+
+---
+
+# 46. ADENDUM — Blast Grup "Siswa Belum Absen" (Terjadwal, 07:00 WIB)
+
+> **Status: DIMINTA EKSPLISIT — task terpisah.** Menambah fitur baru *di samping* notifikasi event-based (§1–§45), tidak mengubahnya.
+>
+> Ini **mengecualikan** larangan "blast massal / scheduled blast" (§29.8, §38, §41) **hanya untuk fitur ini**. Notifikasi check-in/check-out ke orang tua tetap event-based, tanpa queue, tanpa retry.
+
+## 46.1 Perilaku
+
+* Setiap hari pukul **07:00 WIB** (Vercel Cron `0 0 * * *` UTC) sistem mengirim daftar siswa yang **belum punya record absensi hari itu** ke **satu grup WhatsApp**.
+* **1 pesan = 1 kelas.** 14 kelas yang punya siswa belum absen → 14 pesan ke grup yang sama.
+* Kelas yang semua siswanya sudah punya record **tidak dikirimi pesan**. Jika semua kelas lengkap, tidak ada pesan sama sekali.
+* Akhir pekan dan hari libur (`isNonSchoolDay()`) → di-skip.
+* Definisi "belum absen" = siswa `ACTIVE` di kelas `ACTIVE` tanpa record `Attendance` pada hari itu (sama dengan dashboard). Siswa yang sudah ditandai SAKIT/IZIN/DISPENSASI sebelum 07:00 **tidak** masuk daftar. Sumber tunggal: `AttendanceService.getUnrecordedByClass()`.
+* Dikirim lewat sender aktif (`WhatsAppSender.isActive`), sama seperti notifikasi orang tua. Tidak ada sender aktif → blast dihentikan.
+
+## 46.2 Konfigurasi
+
+| Env var | Isi |
+| --- | --- |
+| `FONNTE_ABSENCE_GROUP_ID` | ID grup WhatsApp tujuan, format `120363xxxxxxxxxx@g.us` |
+| `CRON_SECRET` | Sudah ada (dipakai juga oleh auto-ALPHA) |
+
+* ID grup didapat dari Fonnte: panggil *update group list* (`/fetch-group`) **sekali** (jangan berulang — risiko banned), lalu *get group list* (`/get-whatsapp-group`). Nomor pengirim aktif harus sudah **anggota grup** tersebut.
+* Nilai divalidasi dengan regex `^\d+(-\d+)?@g\.us$`. Jika kosong/salah format → blast di-skip dan dicatat di server log (mencegah daftar nama terkirim ke nomor pribadi yang salah).
+* Tidak ada migration dan tidak ada tabel baru.
+
+## 46.3 Keamanan & Keandalan
+
+* Endpoint `GET /api/cron/blast-belum-absen` dijaga `Authorization: Bearer <CRON_SECRET>` (pola sama dengan `auto-alpha`); `/api/cron` sudah dikecualikan dari middleware login.
+* Pengiriman **sekuensial** dengan jeda acak 2–4 detik antar pesan (tanpa `Promise.all()`); `maxDuration = 120`.
+* Tanpa retry otomatis. Berhenti jika `NO_ACTIVE_SENDER`, atau gagal **3 kali berturut-turut**.
+* Guard duplikasi event Vercel Cron: penanda `AuditLog` (`entity = "AbsenceBlast"`, `entityId = YYYY-MM-DD`, `action = CREATE`) ditulis sebelum kirim. Bukan lock atomik.
+* Rerun manual setelah gagal di tengah jalan: `GET /api/cron/blast-belum-absen?force=1` dengan header Authorization yang sama.
+* Hasil (`n terkirim, m gagal dari k kelas`) tercatat di `/log-aktivitas`. Nama siswa dan token **tidak** masuk log/audit.
+
+## 46.4 Catatan Jadwal Vercel
+
+* Plan **Hobby**: cron hanya presisi per-jam — job `0 0 * * *` bisa berjalan kapan saja antara 07:00–07:59 WIB. Untuk tepat 07:00 dibutuhkan plan **Pro**.
+* Siswa yang datang antara 07:00 dan `lateAfter` (default 07:15) masih berstatus HADIR bila scan, tetapi pada pukul 07:00 mereka belum punya record sehingga ikut terdaftar "belum absen". Ini konsekuensi jam blast tetap 07:00.
+* Auto-ALPHA berjalan 12:00 WIB, jadi blast 07:00 selalu membaca kondisi sebelum siswa ditandai ALPHA otomatis.
+
+## 46.5 File
+
+| File | Perubahan |
+| --- | --- |
+| `lib/services/attendance-service.ts` | + `getUnrecordedByClass()` & tipe `UnrecordedClass` |
+| `lib/services/whatsapp-service.ts` | + `sendGroupMessage()`, `buildUnrecordedClassMessage()` |
+| `lib/services/absence-blast-service.ts` | **BARU** — orkestrasi blast |
+| `app/api/cron/blast-belum-absen/route.ts` | **BARU** — endpoint cron |
+| `lib/constants/audit-log.ts` | + label entity `AbsenceBlast` |
+| `vercel.json` | + jadwal cron `0 0 * * *` |

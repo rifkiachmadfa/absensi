@@ -30,4 +30,5 @@ export const ENTITY_LABEL: Record<string, string> = {
   AcademicYear: "Tahun Ajaran",
   Attendance: "Absensi",
   User: "Pengguna",
+  AbsenceBlast: "Blast Belum Absen",
 };

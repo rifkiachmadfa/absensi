@@ -153,6 +153,14 @@ export type DailyRecap = {
 };
 
 // Dashboard (Phase 9) — statistik per kelas untuk hari tertentu.
+export type UnrecordedClass = {
+  classId: string;
+  className: string;
+  homeroomTeacherName: string | null;
+  totalSiswa: number; // siswa aktif di kelas tsb (penyebut "X dari Y")
+  studentNames: string[]; // sudah terurut A-Z
+};
+
 export type ClassBreakdown = {
   classId: string;
   className: string;
@@ -1246,6 +1254,58 @@ export class AttendanceService {
       totalActive: students.length,
       skippedWeekend: false,
     };
+  }
+
+  /**
+   * Daftar siswa BELUM_ABSEN per kelas untuk satu tanggal (blast WhatsApp
+   * grup jam 07:00 -- docs/whatsapp-blast.md Section 46).
+   *
+   * Definisi "belum absen" SAMA PERSIS dengan dashboard (fetchClassBreakdown):
+   * siswa ACTIVE di kelas ACTIVE yang belum punya record Attendance pada
+   * tanggal tsb. Siswa yang sudah ditandai SAKIT/IZIN/DISPENSASI oleh admin
+   * sebelum jam blast TIDAK ikut daftar (sudah punya record).
+   *
+   * Sengaja TIDAK memakai cache (getCached*): job terjadwal harus membaca
+   * data terkini, bukan snapshot 10 detik lalu. 2 query saja (kelas+siswa,
+   * attendance), grouping di memori -- aman untuk skala ±500 siswa.
+   * Hanya kelas yang punya siswa belum absen yang dikembalikan.
+   */
+  static async getUnrecordedByClass(params: { date: Date }): Promise<UnrecordedClass[]> {
+    const { date } = params;
+
+    const classes = await prisma.class.findMany({
+      where: { status: ClassStatus.ACTIVE },
+      select: {
+        id: true,
+        name: true,
+        homeroomTeacher: { select: { name: true } },
+        students: {
+          where: { status: StudentStatus.ACTIVE },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    const studentIds = classes.flatMap((k) => k.students.map((s) => s.id));
+    if (studentIds.length === 0) return [];
+
+    const recorded = await prisma.attendance.findMany({
+      where: { date, studentId: { in: studentIds } },
+      select: { studentId: true },
+    });
+    const recordedIds = new Set(recorded.map((a) => a.studentId));
+
+    return classes
+      .map((kelas) => ({
+        classId: kelas.id,
+        className: kelas.name,
+        homeroomTeacherName: kelas.homeroomTeacher?.name ?? null,
+        totalSiswa: kelas.students.length,
+        studentNames: kelas.students.filter((s) => !recordedIds.has(s.id)).map((s) => s.name),
+      }))
+      .filter((kelas) => kelas.studentNames.length > 0);
   }
 
   /**
